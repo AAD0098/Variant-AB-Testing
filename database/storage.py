@@ -11,6 +11,7 @@ from engine.assignment import AssignmentEngine
 from engine.decision import decide
 from engine.experiment import Experiment, ExperimentStatus
 from engine.metrics import VariantMetrics
+from engine.planning import enrich_report
 
 SCHEMA = (
     """CREATE TABLE IF NOT EXISTS ab_experiments (
@@ -195,6 +196,39 @@ class SQLRepository:
                 row = by_variant.get(variant)
                 n, k, events = (row["assigned_users"],row["conversions"],row["event_count"]) if row else (0,0,0)
                 metrics[variant] = VariantMetrics(variant,n,k,k/n if n else 0.0,events)
-            return {"experiment_id":exp_id,"status":exp.status.value,
+            return enrich_report({"experiment_id":exp_id,"status":exp.status.value,
                 "metrics":{key:value.as_dict() for key,value in metrics.items()},
-                "decision":decide(metrics[exp.control],metrics[exp.treatment],alpha)}
+                "decision":decide(metrics[exp.control],metrics[exp.treatment],alpha)}, exp.control, exp.treatment, exp.treatment_allocation)
+
+    def import_rows(self, exp_id, rows):
+        """Atomically assign and ingest a bounded, fully validated CSV batch.
+
+        Assignment-only rows are supported. Existing matching events are no-ops.
+        Any conflict rolls back the entire batch, including new assignments.
+        """
+        self.initialize()
+        assigned = recorded = duplicates = 0
+        now = datetime.now(timezone.utc).isoformat()
+        with self._transaction(write=True) as conn:
+            exp = self._get(conn, exp_id, lock=True)
+            if exp.status != ExperimentStatus.RUNNING:
+                raise ValueError("experiment must be running to import data")
+            for row in rows:
+                user = row["user_id"]
+                variant = exp.treatment if AssignmentEngine.bucket(user, exp_id) < exp.treatment_allocation else exp.control
+                res = self._execute(conn, "INSERT INTO ab_assignments (experiment_id,user_id,variant,assigned_at) VALUES (?,?,?,?) ON CONFLICT(experiment_id,user_id) DO NOTHING", (exp_id,user,variant,now))
+                assigned += res.rowcount
+                if not row["event_id"]:
+                    continue
+                item = {"event_id":row["event_id"], "experiment_id":exp_id, "user_id":user,
+                        "event_type":row["event_type"],"value":row["value"]}
+                res = self._execute(conn, f"INSERT INTO ab_events ({EVENT_COLUMNS}) VALUES (?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING",
+                    (item["event_id"],exp_id,user,item["event_type"],item["value"],now))
+                if res.rowcount:
+                    recorded += 1
+                else:
+                    existing = self._execute(conn,f"SELECT {EVENT_COLUMNS} FROM ab_events WHERE event_id=?", (item["event_id"],)).fetchone()
+                    if any(existing[k] != v for k,v in item.items()):
+                        raise ValueError("event ID conflicts with existing data; batch was rolled back")
+                    duplicates += 1
+        return {"rows":len(rows),"assigned":assigned,"events":recorded,"duplicates":duplicates}

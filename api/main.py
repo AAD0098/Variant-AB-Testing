@@ -7,7 +7,10 @@ import logging
 import os
 
 from fastapi import Depends, FastAPI, HTTPException, Security
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, Response
+from api.dashboard import HTML, CSS, JS
+from api.import_csv import parse_csv
+from engine.planning import sample_size
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
@@ -15,7 +18,7 @@ from database.storage import SQLRepository
 from engine.pipeline import Pipeline
 from engine.events import Event
 
-app = FastAPI(title="A/B Testing Pipeline", version="0.3.0",
+app = FastAPI(title="A/B Testing Pipeline", version="0.4.0",
               description="Experiment management, sticky assignment, event collection, and statistical analysis.")
 pipeline = Pipeline()
 logger = logging.getLogger(__name__)
@@ -38,6 +41,18 @@ class EventIn(BaseModel):
     user_id: str = Field(min_length=1, max_length=200)
     event_type: str = Field(min_length=1, max_length=200)
     value: float = Field(default=1.0, ge=0, allow_inf_nan=False)
+
+
+class CSVIn(BaseModel):
+    csv: str = Field(min_length=1, max_length=180000)
+
+
+class PlannerIn(BaseModel):
+    baseline: float = Field(gt=0, lt=1, allow_inf_nan=False)
+    mde: float = Field(gt=0, lt=1, allow_inf_nan=False)
+    alpha: float = Field(default=.05, ge=.001, le=.2, allow_inf_nan=False)
+    power: float = Field(default=.8, gt=.5, lt=.999, allow_inf_nan=False)
+    allocation: float = Field(default=.5, ge=.05, le=.95, allow_inf_nan=False)
 
 
 class MemoryRepository:
@@ -115,7 +130,19 @@ def run(operation, *args, **kwargs):
 
 @app.get("/", include_in_schema=False)
 def home():
-    return RedirectResponse("/docs")
+    return HTMLResponse(HTML, headers={"Cache-Control":"no-store","Content-Security-Policy":
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"})
+
+
+@app.get("/dashboard.css", include_in_schema=False)
+def dashboard_css():
+    return Response(CSS, media_type="text/css", headers={"X-Content-Type-Options":"nosniff"})
+
+
+@app.get("/dashboard.js", include_in_schema=False)
+def dashboard_js():
+    return Response(JS, media_type="application/javascript", headers={"X-Content-Type-Options":"nosniff"})
 
 
 @app.get("/health")
@@ -124,8 +151,10 @@ def health(repository=Depends(current_repository)):
 
 
 @app.get("/demo")
-def demo():
+def demo(alpha: float = 0.05):
     """Read-only synthetic example; does not modify the live database."""
+    if not isfinite(alpha) or not 0 < alpha < 1:
+        raise HTTPException(status_code=400, detail="alpha must be between 0 and 1")
     demo_pipeline = Pipeline()
     exp = demo_pipeline.create(experiment_id="DEMO",name="Homepage CTA",description="Synthetic example",
                                control="original",treatment="new_cta")
@@ -135,7 +164,7 @@ def demo():
         variant = demo_pipeline.assignments.assign(user,exp)
         if (i*37)%100 < (14 if variant=="new_cta" else 10):
             demo_pipeline.events.record(Event(f"demo-{i}","DEMO",user,"conversion"))
-    return {"synthetic":True, **demo_pipeline.report("DEMO")}
+    return {"synthetic":True, **demo_pipeline.report("DEMO", alpha)}
 
 
 @app.post("/experiments", status_code=201, dependencies=[Depends(authorize)])
@@ -168,3 +197,16 @@ def report(experiment_id: str, alpha: float = 0.05, repository=Depends(current_r
     if not isfinite(alpha) or not 0 < alpha < 1:
         raise HTTPException(status_code=400,detail="alpha must be between 0 and 1")
     return run(repository.report,experiment_id,alpha)
+
+
+@app.post("/experiments/{experiment_id}/import", dependencies=[Depends(authorize)])
+def import_data(experiment_id: str, payload: CSVIn, repository=Depends(current_repository)):
+    if not isinstance(repository, SQLRepository):
+        raise HTTPException(status_code=409, detail="Configure PostgreSQL or local SQLite for CSV import")
+    rows = run(parse_csv, payload.csv)
+    return run(repository.import_rows, experiment_id, rows)
+
+
+@app.post("/planner")
+def planner(payload: PlannerIn):
+    return run(sample_size, **payload.model_dump())
