@@ -5,3 +5,7 @@ __pycache__/
 .env
 .coverage
 *.db
+.env.*
+!.env.example
+.vercel/
+*.sqlite3

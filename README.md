@@ -1,53 +1,84 @@
-# A/B Testing Pipeline — Phases 1 and 2
+# A/B Testing Pipeline
 
-Based on the architecture in [Data-Wizards-2026/AB-testing-Pipeline](https://github.com/Data-Wizards-2026/AB-testing-Pipeline). This is an independent implementation and **not** an official release of the original project.
+An independent implementation based on the architecture in [Data-Wizards-2026/AB-testing-Pipeline](https://github.com/Data-Wizards-2026/AB-testing-Pipeline).
 
-## Scope
+## Features
 
-**Phase 1: Experiment management and assignment** — experiment validation, lifecycle (`draft → running ↔ paused → completed`), deterministic SHA-256 bucketing, repeat-visit sticky assignment, configurable control/treatment split, and experiment isolation.
+* Validated experiments and lifecycle (draft → running ↔ paused → completed)
+* Deterministic SHA-256 assignment, configurable traffic split, and sticky assignments
+* Idempotent event ingestion, unique-user conversion metrics and lift
+* Two-sided pooled two-proportion z-test, approximate confidence intervals and decision warnings
+* FastAPI interactive documentation and a read-only synthetic demo
+* PostgreSQL-backed experiment, assignment and event storage, with transactional consistency and API-key protection
 
-**Phase 2: Collection and analysis** — idempotent event ingestion, assignment validation, unique-user conversion rates, relative/absolute lift, two-sided pooled two-proportion z-test, approximate confidence interval, statistical warnings and decision recommendations. FastAPI endpoints and pytest coverage provide a runnable demonstration.
+## Local run
 
-> **Important:** This is a single-process, in-memory teaching/reference implementation. Data resets whenever the process restarts. It is not yet suitable for production or multi-worker deployment. The normal-approximation test assumes independent users and a fixed analysis horizon; do not interpret repeated dashboard peeks as valid fixed-horizon significance. No multiple-testing correction, persistence, authentication, SRM check, or sequential testing is implemented.
-
-## Setup
-
-Requires Python 3.10+.
+Python 3.10+:
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
-pip install -r requirements.txt
+source .venv/bin/activate
+pip install -r requirements-dev.txt
 python -m pytest -q
 python main.py
 uvicorn api.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs` for the interactive API.
+Open http://127.0.0.1:8000/docs. Without a database URL the local demo uses
+memory; set `AB_TEST_SQLITE_PATH=./ab-testing.sqlite3` for local SQLite or
+`DATABASE_URL` for PostgreSQL. In deployed environments PostgreSQL is required:
+there is no in-memory fallback.
 
-## Quick API demo
+## PostgreSQL deployment
+
+Deploy the FastAPI framework on Vercel with the root `app.py` entrypoint and
+requirements.txt. Connect a Neon PostgreSQL store and set:
+
+* `DATABASE_URL` — provisioned by Neon, preferably pooled with SSL.
+* `AB_API_KEY` — a strong private API credential, configured as a protected
+  environment variable (never commit or include it in a URL).
+* `AB_REQUIRE_POSTGRES=1` — fail closed if PostgreSQL is missing.
+* `AB_REQUIRE_API_KEY=1` — fail closed if API authorization is missing.
+
+The app initializes the three tables and index with transactional,
+concurrency-safe DDL on the first database request. It uses short-lived
+connections for serverless invocations. PostgreSQL primary and foreign keys
+enforce experiment/user integrity; retrying the same event ID and payload is
+idempotent. A different payload with the same ID is rejected.
+
+**API routes**
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | /docs | Interactive Swagger documentation |
+| GET | /health | Storage readiness (includes schema verification) |
+| GET | /demo | Synthetic example, never writes to the database |
+| POST | /experiments | Create experiment |
+| GET | /experiments | List experiments |
+| POST | /experiments/{id}/status/{status} | Change lifecycle |
+| POST | /experiments/{id}/assign/{user_id} | Assign user |
+| POST | /events | Record event |
+| GET | /experiments/{id}/report | Statistical report |
+
+All experiment and event endpoints require `X-API-Key` when deployed. In Swagger,
+use **Authorize** to provide it. Use the project's authorized environment
+settings to manage/rotate the API key. The synthetic demo and health endpoints
+are safe to visit without the application key, subject to hosting protection.
+
+### Tests
 
 ```bash
-curl -X POST http://127.0.0.1:8000/experiments -H 'Content-Type: application/json' -d '{"experiment_id":"EXP001","name":"CTA test","control":"original","treatment":"redesign","primary_metric":"conversion"}'
-curl -X POST http://127.0.0.1:8000/experiments/EXP001/status/running
-curl -X POST http://127.0.0.1:8000/experiments/EXP001/assign/user-101
-curl -X POST http://127.0.0.1:8000/events -H 'Content-Type: application/json' -d '{"event_id":"evt-101","experiment_id":"EXP001","user_id":"user-101","event_type":"conversion"}'
-curl http://127.0.0.1:8000/experiments/EXP001/report
+python -m pytest -q
+python -m unittest discover -s tests -p 'test_storage.py' -v
 ```
 
-## Layout
+The storage test runs against an isolated SQLite file by default. Set
+`TEST_DATABASE_URL` to a dedicated disposable PostgreSQL test database to run
+the repository integration test against PostgreSQL. It creates its own unique
+experiment; do not point it at a database containing production records.
 
-- `engine/experiment.py` — experiment definitions and lifecycle
-- `engine/assignment.py` — deterministic assignment
-- `engine/events.py` — ingestion and deduplication
-- `engine/metrics.py` — conversion metrics
-- `engine/statistics.py` — fixed-horizon statistical analysis
-- `engine/decision.py` — conservative decision rules
-- `engine/pipeline.py` — business service wiring
-- `api/main.py` — HTTP endpoints
-- `main.py` — sample CLI simulation
-- `tests/` — unit and API integration tests
-
-## Next phase
-
-Persist to PostgreSQL, add concurrency-safe idempotency and event ingestion, authentication, SRM monitoring, power/sample-size calculator, sequential testing support, web dashboard, CI, and deployment.
+The normal-approximation statistical test assumes independent users and a fixed
+analysis horizon. It is not a sequential test, does not correct for multiple
+comparisons or sample ratio mismatch, and should not automatically roll out
+treatments. Free hosting and database tiers have usage limits. No production
+SLA, multi-tenant authorization, rate limiting, or monitoring is provided.
