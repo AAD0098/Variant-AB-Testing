@@ -1,4 +1,4 @@
-# Variant | A/B Testing Pipeline
+# Variant 2.0 | A/B Testing Platform
 
 A full-stack, fixed-horizon experimentation platform: define an experiment, assign participants, collect events, analyze results, and review evidence in a dashboard.
 
@@ -6,15 +6,140 @@ A full-stack, fixed-horizon experimentation platform: define an experiment, assi
 
 | Stack | Scope | Deployment |
 | :--- | :--- | :--- |
-| Python · FastAPI · HTML/CSS/JS | Phases 1–3 | Vercel + Neon PostgreSQL |
+| Python · FastAPI · HTML/CSS/JS | Phases 1–5 | Vercel + Neon PostgreSQL |
 
-> The public demo is synthetic and read-only. Real experiment management requires a private API key.
+> The public demo is synthetic and read-only. Create an account for a private workspace; the legacy Phase 3 API remains isolated and requires its original key.
 
 ## Animated pipeline overview
 
 ![Animated pipeline: experiment definition, sticky assignment, events, storage, metrics, inference and dashboard](docs/pipeline-flow.gif)
 
-## System architecture
+## Variant 2.0 — SaaS and developer integration
+
+| Phase | Implemented functionality |
+|---|---|
+| 1–3 | Experiment engine, sticky assignment, events, inference, CSV, planner and responsive analytics |
+| 4 | Email/password registration and sign-in, secure sessions, password change, multiple workspaces, owner/editor/viewer roles, invitations, workspace admin and audit activity |
+| 5 | Server-side JavaScript SDK, scoped revocable ingestion keys, assignment/event API and developer integration guide |
+
+```mermaid
+flowchart LR
+    G["Guest"] --> DEMO["Synthetic read-only demo"]
+    B["Signed-in dashboard"] --> AUTH["Password + session cookie"]
+    AUTH --> R["Membership and role check"]
+    R --> W["Selected workspace"]
+    W --> S["Experiment engine"]
+    C["Customer server / JS SDK"] --> K["Revocable ingestion key"]
+    K --> S
+    S --> P[("Neon PostgreSQL: variant_* tables")]
+    S --> A["Cohort statistics and decisions"]
+    A --> B
+    R --> AD["Owner: members, invites, keys, audit"]
+    AD --> P
+    LEG["Legacy private API"] --> LP[("Separate ab_* tables")]
+```
+
+The new app is a **small-scale beta**, not an enterprise SLA. Workspace UUIDs
+namespace experiment identifiers in separate `variant_ab_*` tables, so identical
+slugs and event identifiers may be used independently across workspaces. Legacy
+tables and routes are retained; existing legacy experiments are not automatically
+assigned to a new account.
+
+```mermaid
+erDiagram
+    VARIANT_USERS ||--o{ VARIANT_SESSIONS : holds
+    VARIANT_USERS ||--o{ VARIANT_MEMBERS : belongs
+    VARIANT_WORKSPACES ||--o{ VARIANT_MEMBERS : includes
+    VARIANT_WORKSPACES ||--o{ VARIANT_KEYS : issues
+    VARIANT_WORKSPACES ||--o{ VARIANT_INVITES : issues
+    VARIANT_WORKSPACES ||--o{ VARIANT_AUDIT : records
+    VARIANT_WORKSPACES ||..o{ VARIANT_AB_EXPERIMENTS : "UUID namespace"
+    VARIANT_AB_EXPERIMENTS ||--o{ VARIANT_AB_ASSIGNMENTS : contains
+    VARIANT_AB_ASSIGNMENTS ||--o{ VARIANT_AB_EVENTS : receives
+```
+
+### Quick start
+
+1. Open the live dashboard and select **Sign in / Create account**, then **Create account**.
+2. A personal workspace is created automatically. Create and launch an experiment.
+3. Open **SDK & integrations** and create a server-side ingestion key; copy it
+   once and place it in your server's secret environment variables.
+4. Download [the JavaScript SDK](sdk/variant-sdk.mjs) and integrate your own application.
+5. Use **Workspace admin** to invite editors or viewers, remove members, and review an audit log.
+6. Use **Account & settings** to create or join workspaces and change your password.
+
+### JavaScript SDK (Node.js 18+)
+
+Download `sdk/variant-sdk.mjs` or use the dashboard download action. The key is
+only for a trusted server. Never put it in HTML, frontend bundles, a mobile app,
+or a public Git repository. Use your own backend to serve browser variant
+decisions and record validated conversions.
+
+```js
+import { VariantClient } from "./variant-sdk.mjs";
+const variant = new VariantClient({
+  baseUrl: "https://ab-testing-pipeline.vercel.app",
+  apiKey: process.env.VARIANT_KEY
+});
+const { variant: group } = await variant.assign("checkout-v2", "visitor-42");
+// Your application serves group A or B. After a real conversion:
+await variant.track({
+  experimentId: "checkout-v2",
+  userId: "visitor-42",
+  eventId: "order-42",
+  eventType: "conversion"
+});
+```
+
+Use a pseudonymous participant ID and a stable, unique event ID per experiment
+for retries. The SDK uses HTTPS, a ten-second request timeout and rejects
+redirects; callers handle network errors and retry with the same identifiers.
+Public SDK endpoints accept only ingestion credentials, not admin privileges.
+
+### V2 API
+
+| Method | Path | Access |
+|---|---|---|
+| GET | /api/v2/health | Public schema health |
+| POST | /api/v2/auth/signup, /auth/login, /auth/logout | Same-origin auth |
+| GET | /api/v2/me | Session |
+| POST | /api/v2/auth/password | Session |
+| POST | /api/v2/workspaces, /workspaces/join | Session |
+| GET/POST | /api/v2/experiments | Member / editor respectively |
+| POST | /api/v2/experiments/{id}/status/{status} | Editor |
+| POST | /api/v2/experiments/{id}/assign/{user_id} | Editor |
+| POST | /api/v2/events, /experiments/{id}/import | Editor |
+| GET | /api/v2/experiments/{id}/report | Member |
+| GET/POST/DELETE | /api/v2/keys (DELETE uses /keys/{id}) | Owner |
+| GET | /api/v2/members, /audit | Owner |
+| POST | /api/v2/invites | Owner |
+| DELETE | /api/v2/members/{id} | Owner |
+| POST | /api/v2/sdk/assign, /sdk/track | Scoped bearer ingestion key |
+| POST | /api/v2/admin/claim | Session + private one-time setup secret |
+| GET | /api/v2/admin/summary | Platform administrator |
+
+Session operations use an HttpOnly SameSite cookie (Secure on HTTPS), with
+`X-Workspace-ID` for workspace routes and `X-Variant-Request: 1` for mutating
+requests. No cross-origin session API is enabled. Passwords use salted PBKDF2
+SHA-256 with 600,000 iterations. Session, invitation and ingestion credentials
+are stored as hashes; keys are shown only once. A fixed-window database-backed
+rate limit protects sign-up, login, sensitive actions and ingestion. Limits are
+beta safeguards, not a replacement for infrastructure-level abuse protection.
+
+**Platform operator setup:** Workspace owners automatically have the workspace
+admin area. For global platform totals, configure a randomly generated
+`VARIANT_ADMIN_SETUP_TOKEN` (32+ characters) as a private production environment
+variable, redeploy, sign into your own account, and enter the token under
+**Account & settings → Platform administration**. Only a single database-backed
+claim is permitted; remove the token and redeploy after successful setup.
+
+The beta authenticates email/password accounts but does **not** verify email
+ownership or provide email-based password recovery, OAuth, billing, or a public
+browser write key. A trusted mail provider and stronger signup/abuse controls
+are needed before onboarding real businesses. Do not send personal or sensitive
+information as event identifiers.
+
+## System architecture (original Phase 1–3 pipeline)
 
 ```mermaid
 flowchart TD
@@ -171,6 +296,7 @@ A p-value is not the probability that a treatment is better. A significant resul
 * Responsive analytics dashboard, FastAPI interactive documentation and a read-only synthetic demo
 * Phase 3: experiment workspace, conversion visualization, sample ratio mismatch diagnostic, confidence selection, sample size planner, CSV import and report export
 * PostgreSQL-backed experiment, assignment and event storage, with transactional consistency and API-key protection
+* Phase 4–5: isolated workspaces, sessions, invitations, RBAC, audit, revocable ingestion keys and JavaScript SDK
 
 ## Local run
 
@@ -186,7 +312,7 @@ uvicorn api.main:app --reload
 ```
 
 Open http://127.0.0.1:8000/ for the dashboard or /docs for the API. Without a database URL the local demo uses
-memory; set `AB_TEST_SQLITE_PATH=./ab-testing.sqlite3` for local SQLite or
+memory for the **legacy API**, while V2 uses `variant-local.sqlite3` by default; set `AB_TEST_SQLITE_PATH=./ab-testing.sqlite3` for a shared local SQLite file or
 `DATABASE_URL` for PostgreSQL. In deployed environments PostgreSQL is required:
 there is no in-memory fallback.
 
@@ -201,13 +327,13 @@ requirements.txt. Connect a Neon PostgreSQL store and set:
 * `AB_REQUIRE_POSTGRES=1` — fail closed if PostgreSQL is missing.
 * `AB_REQUIRE_API_KEY=1` — fail closed if API authorization is missing.
 
-The app initializes the three tables and index with transactional,
+The app initializes separate V1 and V2 schemas with transactional,
 concurrency-safe DDL on the first database request. It uses short-lived
 connections for serverless invocations. PostgreSQL primary and foreign keys
 enforce experiment/user integrity; retrying the same event ID and payload is
 idempotent. A different payload with the same ID is rejected.
 
-**API routes**
+**Legacy Phase 1–3 API routes (retained)**
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -229,25 +355,17 @@ use **Authorize** to provide it. Use the project's authorized environment
 settings to manage/rotate the API key. The synthetic demo and health endpoints
 are safe to visit without the application key, subject to hosting protection.
 
-## Dashboard workflow (Phase 3)
+## Dashboard workflow (Variant 2.0)
 
-1. Open the home page. The default sample experiment is synthetic and read-only.
-2. Choose **Connect workspace** and enter the deployment's private API key.
-   The UI keeps it only in tab memory; reload or disconnect clears it.
-   If the production key was configured as a Vercel Sensitive variable, its original
-   value may not be viewable. Replace it with a strong key you control in the
-   Vercel project Environment Variables and redeploy before connecting.
-3. Create a draft, set the metric and treatment allocation, and launch it.
-4. Assign users and record events, or upload CSV with header
-   `user_id,event_id,event_type,value` (value is optional). Blank event ID and type
-   create assignment-only rows. IDs are pseudonymous. A batch supports up to 500
-   rows / 180 KB; matching event retries are idempotent and conflicts roll back
-   the whole batch. Imported users are assigned by the existing deterministic
-   engine, not a supplied variant. Configure SQLite or PostgreSQL for imports.
-5. Review the conversion rate, lift, p-value, confidence interval, and allocation
-   diagnostic. Download the current report as CSV. The sample size planner works
-   without a key and uses absolute percentage-point effect size.
-6. Complete the experiment only after its preplanned analysis horizon.
+Sign in or create an account. Select a workspace, create and launch a draft,
+assign users and record events, or upload CSV with header
+`user_id,event_id,event_type,value` (value optional). Blank event ID and type
+create assignment-only rows. A batch supports up to 500 rows / 180 KB; matching
+event retries are idempotent and conflicts roll back the whole batch. Imported
+users are assigned by the deterministic engine, not a supplied variant.
+Review the conversion rate, lift, p-value, confidence interval and allocation
+diagnostic; export the current report as CSV. The sample size planner is public.
+Complete the experiment only after its preplanned analysis horizon.
 
 Sample ratio mismatch uses a one-degree-of-freedom Pearson chi-square diagnostic
 with a 0.01 threshold and expected group counts of at least five. A mismatch
@@ -260,6 +378,8 @@ account for clustering, attrition, sequential testing, or multiple comparisons.
 ```bash
 python -m pytest -q
 python -m unittest discover -s tests -p 'test_storage.py' -v
+python -m unittest discover -s tests -p 'test_v2.py' -v
+node sdk/test-sdk.mjs
 ```
 
 The storage test runs against an isolated SQLite file by default. Set
@@ -270,13 +390,11 @@ experiment; do not point it at a database containing production records.
 The normal-approximation statistical test assumes independent users and a fixed
 analysis horizon. It is not a sequential test, does not correct for multiple
 comparisons, and should not automatically roll out
-treatments. Free hosting and database tiers have usage limits. No production
-SLA, multi-tenant authorization, rate limiting, or dedicated monitoring is provided.
-The dashboard uses shared single-workspace API-key authorization, not user accounts.
-Phase 3 unit tests use SQLite unless a separate PostgreSQL integration test is configured.
+treatments. Free hosting and database tiers have usage limits. No production SLA or dedicated monitoring is provided. V2 uses application-enforced workspace isolation and rate limits; independent penetration testing and load testing remain future work. Tests use isolated SQLite unless a separate PostgreSQL integration test database is configured.
 
 ## Statistical references
 
 - [Penn State STAT 200: Inference for Two Samples](https://online.stat.psu.edu/stat200/Lesson09)
 - [NIST Engineering Statistics Handbook: Chi-Square Goodness-of-Fit Test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35f.htm)
 - [Penn State STAT 509: Sample Size and Power](https://online.stat.psu.edu/stat509/Lesson08)
+

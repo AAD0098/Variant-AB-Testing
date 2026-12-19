@@ -1,0 +1,284 @@
+"""Variant 2.0 session-authenticated workspace and ingestion API."""
+import os
+import re
+from functools import lru_cache
+from math import isfinite
+from secrets import compare_digest
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, Field, field_validator
+
+from api.main import ExperimentIn, EventIn, CSVIn, run
+from api.import_csv import parse_csv
+from database.workspaces import WorkspaceStore, SESSION_TTL
+
+router=APIRouter(prefix="/api/v2",tags=["Variant 2.0"])
+WS_ID=re.compile(r"^[a-f0-9]{32}$")
+
+@lru_cache(maxsize=4)
+def _store(url,path):
+    return WorkspaceStore(database_url=url,sqlite_path=path)
+
+def get_store():
+    url=os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
+    path=os.getenv("AB_TEST_SQLITE_PATH")
+    if not url and (os.getenv("VERCEL") or os.getenv("AB_REQUIRE_POSTGRES")=="1"):
+        raise HTTPException(503,"PostgreSQL is not configured")
+    if not url and not path:
+        # Explicit persistence, even in local development.
+        path="./variant-local.sqlite3"
+    db=_store(url,None if url else path)
+    run(db.initialize)
+    return db
+
+def secure(request):
+    return bool(os.getenv("VERCEL")) or request.url.scheme=="https"
+
+def cookie_name(request):
+    return "__Host-variant_session" if secure(request) else "variant_session"
+
+def set_session(request,response,db,uid):
+    token=run(db.new_session,uid)
+    response.set_cookie(cookie_name(request),token,max_age=SESSION_TTL,httponly=True,
+                        secure=secure(request),samesite="lax",path="/")
+
+def clear_session(request,response):
+    response.delete_cookie(cookie_name(request),path="/",secure=secure(request),httponly=True,samesite="lax")
+
+def csrf(request:Request):
+    # A hostile webpage cannot set this custom header without a successful CORS
+    # preflight. We do not permit cross-origin session requests.
+    if request.headers.get("x-variant-request")!="1" or request.headers.get("sec-fetch-site")=="cross-site":
+        raise HTTPException(403,"Same-origin request required")
+
+def rate(db,key,max_hits,seconds):
+    if not run(db.limit,key,max_hits,seconds):
+        raise HTTPException(429,"Rate limit exceeded. Please try later.",headers={"Retry-After":str(seconds)})
+
+def ip(request):
+    # Vercel overwrites x-vercel-forwarded-for. Do not trust client-supplied XFF
+    # in local/non-Vercel execution. No raw addresses are persisted.
+    if os.getenv("VERCEL"):
+        return (request.headers.get("x-vercel-forwarded-for") or "unknown").split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+def user(request:Request,db=Depends(get_store)):
+    token=request.cookies.get(cookie_name(request))
+    row=run(db.session,token)
+    if not row:
+        raise HTTPException(401,"Sign in to continue")
+    if request.method not in ("GET","HEAD","OPTIONS"):
+        csrf(request)
+        rate(db,"user:"+row["id"],120,60)
+    return row
+
+def context(request:Request,account=Depends(user),db=Depends(get_store)):
+    wid=request.headers.get("x-workspace-id","")
+    if not WS_ID.fullmatch(wid):
+        raise HTTPException(400,"Select a workspace")
+    role=run(db.membership,account["id"],wid)
+    if not role:
+        raise HTTPException(404,"Workspace not found")
+    return {"wid":wid,"uid":account["id"],"role":role}
+
+def editor(ctx=Depends(context)):
+    if ctx["role"] not in ("owner","editor"):
+        raise HTTPException(403,"Editor access required")
+    return ctx
+
+def owner(ctx=Depends(context)):
+    if ctx["role"]!="owner":
+        raise HTTPException(403,"Workspace owner access required")
+    return ctx
+
+def platform_admin(account=Depends(user)):
+    if not account["platform_admin"]:
+        raise HTTPException(403,"Platform administrator access required")
+    return account
+
+def sdk_context(request:Request,db=Depends(get_store)):
+    auth=request.headers.get("authorization","")
+    if not auth.startswith("Bearer "):
+        raise HTTPException(401,"SDK bearer key required")
+    key=run(db.key_workspace,auth[7:])
+    if not key:
+        raise HTTPException(401,"Invalid or revoked SDK key")
+    rate(db,"sdk:"+key["id"],120,60)
+    return key["workspace_id"]
+
+class Login(BaseModel):
+    email: str=Field(min_length=3,max_length=254)
+    password: str=Field(min_length=1,max_length=256)
+    @field_validator("email")
+    @classmethod
+    def normalize(cls,value):
+        email=value.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",email):
+            raise ValueError("Enter a valid email address")
+        return email
+
+class Signup(Login):
+    name: str=Field(min_length=1,max_length=80)
+    password: str=Field(min_length=12,max_length=256)
+    @field_validator("name")
+    @classmethod
+    def name_clean(cls,value):
+        value=value.strip()
+        if not value:
+            raise ValueError("Name is required")
+        return value
+
+class Name(BaseModel):
+    name: str=Field(min_length=1,max_length=80)
+    @field_validator("name")
+    @classmethod
+    def clean(cls,value):
+        if not value.strip():
+            raise ValueError("Name is required")
+        return value.strip()
+
+class PasswordChange(BaseModel):
+    current: str=Field(min_length=1,max_length=256)
+    new: str=Field(min_length=12,max_length=256)
+
+class Invite(BaseModel):
+    role: Literal["editor","viewer"]="editor"
+
+class Code(BaseModel):
+    code: str=Field(min_length=16,max_length=150)
+
+class Assignment(BaseModel):
+    experiment_id: str=Field(min_length=1,max_length=96)
+    user_id: str=Field(min_length=1,max_length=200)
+
+@router.get("/health")
+def health(db=Depends(get_store)):
+    return {"status":"ok","version":"2.0","storage":db.kind,"schema_ready":True}
+
+@router.post("/auth/signup",status_code=201,dependencies=[Depends(csrf)])
+def signup(payload:Signup,request:Request,response:Response,db=Depends(get_store)):
+    rate(db,"signup-ip:"+ip(request),10,3600)
+    uid=run(db.register,payload.email,payload.name,payload.password)
+    set_session(request,response,db,uid)
+    return {"ok":True}
+
+@router.post("/auth/login",dependencies=[Depends(csrf)])
+def login(payload:Login,request:Request,response:Response,db=Depends(get_store)):
+    rate(db,"login-ip:"+ip(request),40,600)
+    rate(db,"login-email:"+payload.email,8,600)
+    uid=run(db.authenticate,payload.email,payload.password)
+    if not uid:
+        raise HTTPException(401,"Incorrect email or password")
+    old=request.cookies.get(cookie_name(request))
+    if old:
+        run(db.logout,old)
+    set_session(request,response,db,uid)
+    return {"ok":True}
+
+@router.post("/auth/logout",dependencies=[Depends(csrf)])
+def logout(request:Request,response:Response,db=Depends(get_store)):
+    run(db.logout,request.cookies.get(cookie_name(request)))
+    clear_session(request,response)
+    return {"ok":True}
+
+@router.post("/auth/password")
+def change_password(payload:PasswordChange,request:Request,response:Response,account=Depends(user),db=Depends(get_store)):
+    rate(db,"password:"+account["id"],5,600)
+    run(db.change_password,account["id"],payload.current,payload.new)
+    set_session(request,response,db,account["id"])
+    return {"ok":True}
+
+@router.get("/me")
+def me(account=Depends(user),db=Depends(get_store)):
+    return {"user":account,"workspaces":run(db.workspaces,account["id"])}
+
+@router.post("/workspaces",status_code=201)
+def create_workspace(payload:Name,account=Depends(user),db=Depends(get_store)):
+    return run(db.create_workspace,account["id"],payload.name)
+
+@router.post("/workspaces/join")
+def join(payload:Code,account=Depends(user),db=Depends(get_store)):
+    rate(db,"invite-accept:"+account["id"],20,600)
+    return run(db.accept,account["id"],payload.code)
+
+@router.get("/members")
+def members(ctx=Depends(owner),db=Depends(get_store)):
+    return run(db.members,ctx["wid"])
+
+@router.post("/invites",status_code=201)
+def invite(payload:Invite,ctx=Depends(owner),db=Depends(get_store)):
+    return run(db.invite,ctx["wid"],ctx["uid"],payload.role)
+
+@router.delete("/members/{uid}")
+def remove(uid:str,ctx=Depends(owner),db=Depends(get_store)):
+    run(db.remove_member,ctx["wid"],ctx["uid"],uid)
+    return {"ok":True}
+
+@router.get("/keys")
+def keys(ctx=Depends(owner),db=Depends(get_store)):
+    return run(db.keys,ctx["wid"])
+
+@router.post("/keys",status_code=201)
+def create_key(payload:Name,ctx=Depends(owner),db=Depends(get_store)):
+    return run(db.new_key,ctx["wid"],ctx["uid"],payload.name)
+
+@router.delete("/keys/{kid}")
+def revoke_key(kid:str,ctx=Depends(owner),db=Depends(get_store)):
+    run(db.revoke_key,ctx["wid"],ctx["uid"],kid)
+    return {"ok":True}
+
+@router.get("/audit")
+def audit(ctx=Depends(owner),db=Depends(get_store)):
+    return run(db.audit_list,ctx["wid"])
+
+@router.post("/admin/claim")
+def claim(payload:Code,account=Depends(user),db=Depends(get_store)):
+    rate(db,"admin-claim:"+account["id"],5,3600)
+    expected=os.getenv("VARIANT_ADMIN_SETUP_TOKEN","")
+    if len(expected)<32 or not compare_digest(payload.code.encode(),expected.encode()):
+        raise HTTPException(403,"Platform administrator setup is unavailable or code is invalid")
+    run(db.claim_admin,account["id"])
+    return {"ok":True}
+
+@router.get("/admin/summary")
+def admin(account=Depends(platform_admin),db=Depends(get_store)):
+    return run(db.admin_summary)
+
+@router.get("/experiments")
+def list_experiments(ctx=Depends(context),db=Depends(get_store)):
+    return run(db.experiment_list,ctx["wid"])
+
+@router.post("/experiments",status_code=201)
+def create_experiment(payload:ExperimentIn,ctx=Depends(editor),db=Depends(get_store)):
+    return run(db.experiment_create,ctx["wid"],ctx["uid"],payload.model_dump())
+
+@router.post("/experiments/{eid}/status/{status}")
+def transition(eid:str,status:str,ctx=Depends(editor),db=Depends(get_store)):
+    return run(db.experiment_transition,ctx["wid"],ctx["uid"],eid,status)
+
+@router.get("/experiments/{eid}/report")
+def report(eid:str,alpha:float=.05,ctx=Depends(context),db=Depends(get_store)):
+    if not isfinite(alpha) or not 0<alpha<1:
+        raise HTTPException(400,"alpha must be between 0 and 1")
+    return run(db.experiment_report,ctx["wid"],eid,alpha)
+
+@router.post("/experiments/{eid}/assign/{participant}")
+def assign(eid:str,participant:str,ctx=Depends(editor),db=Depends(get_store)):
+    return run(db.experiment_assign,ctx["wid"],eid,participant)
+
+@router.post("/events",status_code=201)
+def event(payload:EventIn,ctx=Depends(editor),db=Depends(get_store)):
+    return run(db.experiment_event,ctx["wid"],payload.model_dump())
+
+@router.post("/experiments/{eid}/import")
+def import_csv(eid:str,payload:CSVIn,ctx=Depends(editor),db=Depends(get_store)):
+    return run(db.experiment_import,ctx["wid"],ctx["uid"],eid,run(parse_csv,payload.csv))
+
+@router.post("/sdk/assign")
+def sdk_assign(payload:Assignment,wid=Depends(sdk_context),db=Depends(get_store)):
+    return run(db.experiment_assign,wid,payload.experiment_id,payload.user_id)
+
+@router.post("/sdk/track",status_code=201)
+def sdk_track(payload:EventIn,wid=Depends(sdk_context),db=Depends(get_store)):
+    return run(db.experiment_event,wid,payload.model_dump())

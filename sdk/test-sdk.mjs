@@ -1,0 +1,19 @@
+import assert from 'node:assert/strict';
+import { VariantClient } from './variant-sdk.mjs';
+const calls=[];
+const fake=async (url,opts)=>{
+  calls.push({url,opts});
+  return {ok:true,json:async()=>({variant:"B"})};
+};
+const client=new VariantClient({baseUrl:"https://example.test",apiKey:"vsk_test-only",fetch:fake});
+assert.equal((await client.assign("checkout","visitor")).variant,"B");
+await client.track({experimentId:"checkout",userId:"visitor",eventId:"order1"});
+assert.equal(calls[0].url,"https://example.test/api/v2/sdk/assign");
+assert.equal(calls[0].opts.headers.Authorization,"Bearer vsk_test-only");
+assert.equal(calls[0].opts.redirect,"error");
+assert.equal(JSON.parse(calls[1].opts.body).event_id,"order1");
+assert.throws(()=>client.track({experimentId:"checkout",userId:"visitor"}));
+assert.throws(()=>new VariantClient({baseUrl:"http://example.test",apiKey:"vsk_test-only"}));
+const revoked=new VariantClient({baseUrl:"https://example.test",apiKey:"vsk_test-only",fetch:async()=>({ok:false,status:401,json:async()=>({detail:"Revoked"})})});
+await assert.rejects(()=>revoked.assign("checkout","visitor"),{status:401});
+console.log("SDK contract PASS");

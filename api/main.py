@@ -8,7 +8,7 @@ import os
 
 from fastapi import Depends, FastAPI, HTTPException, Security
 from fastapi.responses import HTMLResponse, Response
-from api.dashboard import HTML, CSS, JS
+from api.dashboard_v2 import HTML, CSS, JS
 from api.import_csv import parse_csv
 from engine.planning import sample_size
 from fastapi.security import APIKeyHeader
@@ -18,7 +18,7 @@ from database.storage import SQLRepository
 from engine.pipeline import Pipeline
 from engine.events import Event
 
-app = FastAPI(title="A/B Testing Pipeline", version="0.4.0",
+app = FastAPI(title="Variant Experimentation Platform", version="2.0.0",
               description="Experiment management, sticky assignment, event collection, and statistical analysis.")
 pipeline = Pipeline()
 logger = logging.getLogger(__name__)
@@ -210,3 +210,24 @@ def import_data(experiment_id: str, payload: CSVIn, repository=Depends(current_r
 @app.post("/planner")
 def planner(payload: PlannerIn):
     return run(sample_size, **payload.model_dump())
+
+
+from api.v2 import router as variant_router
+app.include_router(variant_router)
+
+@app.middleware("http")
+async def private_response_headers(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/v2"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.get("/variant-sdk.mjs", include_in_schema=False)
+def sdk_download():
+    from api.sdk_asset import SDK
+    return Response(SDK.lstrip("\n"),media_type="application/javascript",
+                    headers={"Content-Disposition":"attachment; filename=variant-sdk.mjs",
+                             "X-Content-Type-Options":"nosniff","Cache-Control":"public, max-age=300"})
