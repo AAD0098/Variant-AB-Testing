@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/variant-logo.png" alt="Variant 2.0 logo" width="120" height="120">
+</p>
+
 # Variant 2.0 | A/B Testing Platform
 
 A full-stack, fixed-horizon experimentation platform: define an experiment, assign participants, collect events, analyze results, and review evidence in a dashboard.

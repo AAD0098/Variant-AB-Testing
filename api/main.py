@@ -9,6 +9,7 @@ import os
 from fastapi import Depends, FastAPI, HTTPException, Security
 from fastapi.responses import HTMLResponse, Response
 from api.dashboard_v2 import HTML, CSS, JS
+from api.brand_asset import LOGO_PNG
 from api.import_csv import parse_csv
 from engine.planning import sample_size
 from fastapi.security import APIKeyHeader
@@ -133,6 +134,14 @@ def home():
     return HTMLResponse(HTML, headers={"Cache-Control":"no-store","Content-Security-Policy":
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"})
+
+
+@app.get("/variant-logo.png", include_in_schema=False)
+@app.get("/favicon.ico", include_in_schema=False)
+def variant_logo():
+    return Response(LOGO_PNG, media_type="image/png", headers={
+        "Cache-Control":"public, max-age=86400", "X-Content-Type-Options":"nosniff"
+    })
 
 
 @app.get("/dashboard.css", include_in_schema=False)
