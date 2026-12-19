@@ -1,6 +1,6 @@
 # A/B Testing Pipeline · Variant
 
-An independent implementation based on the architecture in [Data-Wizards-2026/AB-testing-Pipeline](https://github.com/Data-Wizards-2026/AB-testing-Pipeline).
+An independent implementation based on the architecture
 
 ## Features
 
