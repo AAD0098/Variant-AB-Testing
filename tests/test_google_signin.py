@@ -267,3 +267,17 @@ def test_start_requires_same_origin_and_can_be_disabled(provider, monkeypatch):
         signup(browser)
         logout(browser)
         assert login(browser).status_code == 200
+
+
+def test_google_welcome_is_queued_only_for_new_account(provider, monkeypatch):
+    sent = []
+    fake_mailer = SimpleNamespace(send_welcome=lambda email: sent.append(email))
+    monkeypatch.setattr("api.v2.get_mailer", lambda: fake_mailer)
+    with client() as browser:
+        state, _ = start(browser, provider)
+        callback(browser, state, "signed-in")
+        assert sent == [EMAIL]
+        logout(browser)
+        state, _ = start(browser, provider)
+        callback(browser, state, "signed-in")
+        assert sent == [EMAIL]

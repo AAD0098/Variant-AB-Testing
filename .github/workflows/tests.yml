@@ -90,3 +90,14 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Test responsive dashboard and controls
         run: python tests/browser_smoke.py
+      - name: Render transactional emails on desktop and mobile
+        run: python tests/email_browser_smoke.py
+        env:
+          VARIANT_EMAIL_SCREENSHOTS: email-previews
+      - name: Upload synthetic email previews
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: variant-email-previews
+          path: email-previews/
+          retention-days: 7

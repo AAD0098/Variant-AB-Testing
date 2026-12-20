@@ -263,13 +263,13 @@ class WorkspaceStore(SQLRepository):
                     if linked.rowcount != 1:
                         raise GoogleAccountConflict
                     self._new_workspace(conn, new_uid, name + "'s workspace")
-                    return self._insert_session(conn, new_uid)
+                    return self._insert_session(conn, new_uid), True
                 # A concurrent Google signup may have just created this exact identity.
                 uid = self._google_user(conn, subject)
                 if not uid:
                     raise GoogleAccountConflict
             self._lock_user(conn, uid)
-            return self._insert_session(conn, uid)
+            return self._insert_session(conn, uid), False
 
     def link_google_account(self, uid, session_token, subject):
         with self._transaction(write=True) as conn:

@@ -109,13 +109,49 @@ def google_signin_controls(page, url):
     expect(form.get_by_label("Current password to link Google")).to_have_value("")
 
 
+def invitation_controls(page, url):
+    # The real browser is signed into the test account created in the Google
+    # controls check. Mock just verification status, not membership or role.
+    admin = page.get_by_role("button", name="Workspace admin", exact=True)
+    admin.click()
+    field = page.locator("#invite-email")
+    expect(field).not_to_be_visible()
+
+    def verified(route):
+        response = route.fetch()
+        data = response.json()
+        data["user"]["email_verified"] = True
+        data["account_email_enabled"] = True
+        route.fulfill(response=response, json=data)
+
+    page.route("**/api/v2/me", verified)
+    page.reload()
+    admin.click()
+    expect(field).to_be_visible()
+    field.fill("teammate@example.test")
+    token = "A" * 43
+    endpoint = "**/api/v2/invites"
+    page.route(endpoint, lambda route: route.fulfill(status=201, json={"code": token, "role": "editor", "expires_in": 86400}))
+    with page.expect_request(endpoint) as request:
+        page.get_by_role("button", name="Generate invitation").click()
+    assert request.value.post_data_json == {"role": "editor", "email": "teammate@example.test"}
+    expect(page.locator("#invite-value")).to_have_text(token)
+    expect(page.locator("#status")).to_contain_text("Email delivery requested")
+    expect(field).to_have_value("")
+    # Manual code remains an option even for verified accounts.
+    with page.expect_request(endpoint) as request:
+        page.get_by_role("button", name="Generate invitation").click()
+    assert request.value.post_data_json == {"role": "editor"}
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
         sock.close()
         env = {k: v for k, v in os.environ.items() if k not in
-               {"DATABASE_URL", "POSTGRES_URL", "VERCEL", "AB_REQUIRE_POSTGRES", "AB_API_KEY", "AB_REQUIRE_API_KEY"}}
+               {"DATABASE_URL", "POSTGRES_URL", "VERCEL", "AB_REQUIRE_POSTGRES", "AB_API_KEY", "AB_REQUIRE_API_KEY",
+                "VARIANT_EMAIL_FROM", "VARIANT_RESEND_API_KEY", "VARIANT_SMTP_HOST"}}
         env["AB_TEST_SQLITE_PATH"] = str(Path(directory) / "browser-test.db")
         url = f"http://127.0.0.1:{port}"
         process = subprocess.Popen(
@@ -148,6 +184,8 @@ def main():
                 print("Account recovery: reset request, link handling and password form PASS")
                 google_signin_controls(desktop, url)
                 print("Google sign-in: browser redirect, callback feedback and linking form PASS")
+                invitation_controls(desktop, url)
+                print("Workspace invitations: verified-owner email or manual invitation PASS")
                 for width in (390, 320):
                     mobile = browser.new_page(viewport={"width":width,"height":844}, is_mobile=True, has_touch=True, reduced_motion="reduce")
                     mobile.on("pageerror", lambda error: errors.append(str(error)))

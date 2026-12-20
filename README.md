@@ -248,7 +248,7 @@ Public SDK endpoints accept only ingestion credentials, not admin privileges.
 | GET | /api/v2/experiments/{id}/report | Member |
 | GET/POST/DELETE | /api/v2/keys (DELETE uses /keys/{id}) | Owner |
 | GET | /api/v2/members, /audit | Owner |
-| POST | /api/v2/invites | Owner |
+| POST | /api/v2/invites | Owner; optional email delivery requires verified address |
 | DELETE | /api/v2/members/{id} | Owner |
 | POST | /api/v2/sdk/assign, /sdk/track | Scoped bearer ingestion key |
 | POST | /api/v2/admin/claim | Session + private one-time setup secret |
@@ -272,8 +272,10 @@ claim is permitted; remove the token and redeploy after successful setup.
 ### Email verification and password reset
 
 Set `VARIANT_PUBLIC_URL` to your dashboard’s HTTPS origin and `VARIANT_EMAIL_FROM`
-to a sender authorized by your mail provider. HTTP is allowed for local
-loopback testing. Choose one delivery method.
+to a sender authorized by your mail provider, for example
+`accounts@example.com` (automatically displayed as Variant) or
+`Variant <accounts@example.com>`. HTTP is allowed for local loopback
+testing. Choose one delivery method.
 
 - Set `VARIANT_RESEND_API_KEY` to use Resend over HTTPS. On Vercel, add the
   values as private environment variables and redeploy.
@@ -282,7 +284,41 @@ loopback testing. Choose one delivery method.
   Set both `VARIANT_SMTP_USER` and `VARIANT_SMTP_PASSWORD` if it requires login.
   Docker Compose reads these settings from the project's `.env`.
 
-Turn off click tracking or link rewriting for account emails. New accounts
+Variant renders version-controlled, responsive HTML emails using its own
+`/variant-logo.png` asset and a plain-text alternative on both transports.
+See the real rendered password-reset email in
+[desktop](docs/screenshots/email-reset-desktop.png) and
+[mobile](docs/screenshots/email-reset-mobile.png) previews (synthetic test data).
+No external font or tracking pixel is included by the application. In Resend,
+verify your sending domain, use a sending-enabled API key, and **turn off both
+open and click tracking** for transactional mail. Do not enable link rewriting
+on any other mail relay; account links contain private, single-use credentials.
+The configured public origin determines every logo and action URL, not request
+headers. The logo may be hidden by recipients' image-blocking settings, but the
+email still contains readable brand text and usable actions.
+
+| Email | Trigger |
+|---|---|
+| Verify email | Password signup or manual verification resend |
+| Welcome | First successful email verification or new Google sign-up |
+| Reset password | Forgot password for a verified password account |
+| Password changed | Successful reset or authenticated password change for a verified address |
+| Workspace invitation | Verified workspace owner explicitly enters a recipient when creating an invite |
+
+Under **Workspace admin → Invite a teammate**, verified owners with a
+configured mail provider can optionally enter one recipient email address.
+The existing 24-hour, one-use code is still returned for private manual sharing;
+it is a bearer credential, not bound to an email address. The code is included
+in the email rather than a URL and must be kept private. Email invitations
+are limited to five requests per owner and three requests per recipient
+per hour. Blank recipient fields preserve the non-email invitation workflow.
+
+Delivery is best-effort and performed after the account action. An accepted
+reset request or created invitation does not guarantee inbox delivery. Check
+Resend's delivery logs and the recipient's inbox/spam folder. Background
+failures are logged without recipient addresses, recovery tokens, or API keys.
+
+New accounts
 receive a verification link when mail is configured. Existing users can sign
 in and choose **Send verification email** under **Account & settings**. Open
 the verification link and confirm it while signed in to the same account.
@@ -605,6 +641,7 @@ Run the responsive browser suite locally:
 python -m pip install -r requirements-dev.txt playwright
 python -m playwright install chromium
 python tests/browser_smoke.py
+python tests/email_browser_smoke.py
 ```
 
 The storage test runs against an isolated SQLite file by default. Set
