@@ -10,6 +10,19 @@ from api.import_csv import parse_csv
 from engine.planning import ratio_check, sample_size, enrich_report
 
 
+class SampleSizeTests(unittest.TestCase):
+    def test_quarter_treatment_allocation(self):
+        plan = sample_size(baseline=0.10, mde=0.02, allocation=0.25)
+        self.assertGreater(plan["control"], 0)
+        self.assertGreater(plan["treatment"], 0)
+        self.assertEqual(plan["control"] + plan["treatment"], plan["total"])
+        self.assertAlmostEqual(plan["treatment"], plan["total"] * 0.25, delta=1)
+
+    def test_allocation_below_five_percent(self):
+        with self.assertRaises(ValueError):
+            sample_size(baseline=0.10, mde=0.02, allocation=0.049)
+
+
 class PhaseThreeTests(unittest.TestCase):
     def setUp(self):
         self.tmp = TemporaryDirectory()
