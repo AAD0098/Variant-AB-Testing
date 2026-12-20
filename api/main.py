@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from api.dashboard_v2 import HTML, CSS, JS
 from api.brand_asset import LOGO_PNG
+from api.google_brand_asset import GOOGLE_G_PNG
 from api.import_csv import parse_csv
 from engine.planning import sample_size
 from fastapi.security import APIKeyHeader
@@ -150,6 +151,13 @@ def home():
 @app.get("/favicon.ico", include_in_schema=False)
 def variant_logo():
     return Response(LOGO_PNG, media_type="image/png", headers={
+        "Cache-Control":"public, max-age=86400", "X-Content-Type-Options":"nosniff"
+    })
+
+
+@app.get("/google-g.png", include_in_schema=False)
+def google_signin_logo():
+    return Response(GOOGLE_G_PNG, media_type="image/png", headers={
         "Cache-Control":"public, max-age=86400", "X-Content-Type-Options":"nosniff"
     })
 
