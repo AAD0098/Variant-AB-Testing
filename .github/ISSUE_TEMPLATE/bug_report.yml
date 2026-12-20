@@ -1,0 +1,47 @@
+name: Bug report
+description: Report unexpected behavior in Variant.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form creates a public issue. For a potential vulnerability, follow the [security policy](https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/SECURITY.md). Redact credentials and personal or workspace data before sharing logs or screenshots.
+  - type: input
+    id: version
+    attributes:
+      label: Variant version
+      description: Enter the release tag or commit. For the hosted demo, include the date you saw the problem.
+      placeholder: v2.0.0-beta.2
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Setup
+      options:
+        - Local Python / SQLite
+        - Docker Compose / PostgreSQL
+        - Hosted demo
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: Describe what you saw and what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the steps starting from a fresh session or workspace where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Include the OS, browser or runtime version, and any relevant logs or screenshots with sensitive details removed.
