@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement to Variant.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Explain which part of using Variant is difficult or missing and who it affects.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would you like to happen?
+      description: Describe the outcome you want. An example or proposed approach can help.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: Describe anything you tried and where it fell short.
