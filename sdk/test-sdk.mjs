@@ -16,4 +16,20 @@ assert.throws(()=>client.track({experimentId:"checkout",userId:"visitor"}));
 assert.throws(()=>new VariantClient({baseUrl:"http://example.test",apiKey:"vsk_test-only"}));
 const revoked=new VariantClient({baseUrl:"https://example.test",apiKey:"vsk_test-only",fetch:async()=>({ok:false,status:401,json:async()=>({detail:"Revoked"})})});
 await assert.rejects(()=>revoked.assign("checkout","visitor"),{status:401});
+
+const invalidJson=new VariantClient({
+  baseUrl:"https://example.test", apiKey:"vsk_test-only",
+  fetch:async()=>({ok:true,status:200,json:async()=>{throw new SyntaxError("Unexpected token");}})
+});
+await assert.rejects(()=>invalidJson.assign("checkout","visitor"),{
+  message:"Variant returned an invalid response"
+});
+
+const unavailable=new VariantClient({
+  baseUrl:"https://example.test", apiKey:"vsk_test-only",
+  fetch:async()=>({ok:false,status:503,json:async()=>({detail:{reason:"maintenance"}})})
+});
+await assert.rejects(()=>unavailable.assign("checkout","visitor"),{
+  message:"Variant request failed (503)", status:503
+});
 console.log("SDK contract PASS");
