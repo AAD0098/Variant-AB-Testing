@@ -6,8 +6,10 @@ import hmac
 import logging
 import os
 
-from fastapi import Depends, FastAPI, HTTPException, Security
-from fastapi.responses import HTMLResponse, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Security
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from api.dashboard_v2 import HTML, CSS, JS
 from api.brand_asset import LOGO_PNG
 from api.import_csv import parse_csv
@@ -24,6 +26,14 @@ app = FastAPI(title="Variant Experimentation Platform", version="2.0.0",
 pipeline = Pipeline()
 logger = logging.getLogger(__name__)
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith("/api/v2/auth/"):
+        # Validation diagnostics can otherwise reflect passwords and link tokens.
+        detail = [{key: error[key] for key in ("loc", "msg", "type")} for error in exc.errors()]
+        return JSONResponse({"detail": detail}, status_code=422)
+    return await request_validation_exception_handler(request, exc)
 
 
 class ExperimentIn(BaseModel):

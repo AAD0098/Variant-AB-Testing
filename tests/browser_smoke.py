@@ -43,6 +43,35 @@ def overview(page, url):
     check_layout(page)
 
 
+def account_recovery(page, url):
+    page.locator("#connect").click()
+    page.get_by_role("button", name="Forgot password?").click()
+    forgot = page.locator("#forgot-dialog")
+    forgot.get_by_label("Email address").fill("alex@example.test")
+    with page.expect_request("**/api/v2/auth/forgot-password") as request:
+        page.route("**/api/v2/auth/forgot-password", lambda route: route.fulfill(status=202, json={"ok": True}))
+        forgot.get_by_role("button", name="Send reset link").click()
+    assert request.value.post_data_json == {"email": "alex@example.test"}
+    expect(forgot.get_by_role("status")).to_contain_text("If a verified account matches")
+
+    token = "A" * 43
+    page.goto(f"{url}/#account_action=reset&token={token}")
+    expect(page).to_have_url(url + "/")
+    reset = page.locator("#account-link-dialog")
+    expect(reset.get_by_role("heading", name="Reset your password")).to_be_visible()
+    reset.get_by_label("New password (12+ characters)").fill("test-new-password")
+    reset.get_by_label("Confirm new password").fill("test-different-password")
+    reset.get_by_role("button", name="Reset password").click()
+    expect(reset.get_by_role("alert")).to_have_text("The passwords must match.")
+    reset.get_by_label("Confirm new password").fill("test-new-password")
+    with page.expect_request("**/api/v2/auth/reset-password") as request:
+        page.route("**/api/v2/auth/reset-password", lambda route: route.fulfill(json={"ok": True}))
+        reset.get_by_role("button", name="Reset password").click()
+    assert request.value.post_data_json == {"token": token, "password": "test-new-password"}
+    expect(reset).not_to_be_visible()
+    expect(page.locator("#status")).to_contain_text("Password reset")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -78,6 +107,8 @@ def main():
                 expect(desktop.locator(".planner-total strong")).to_have_text("7,682")
                 check_layout(desktop)
                 print("1440px desktop: overview, registry, confidence, planner and footer PASS")
+                account_recovery(desktop, url)
+                print("Account recovery: reset request, link handling and password form PASS")
                 for width in (390, 320):
                     mobile = browser.new_page(viewport={"width":width,"height":844}, is_mobile=True, has_touch=True, reduced_motion="reduce")
                     mobile.on("pageerror", lambda error: errors.append(str(error)))

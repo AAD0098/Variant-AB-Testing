@@ -61,7 +61,9 @@ HTML = r'''<!doctype html>
 <article class="panel"><div class="panel-head"><div><h2>Recent audit activity</h2><p>Workspace changes, invitations, key rotation and imports.</p></div></div><div class="table-wrap"><table><thead><tr><th>Action</th><th>Detail</th><th>Time</th></tr></thead><tbody id="audit-table"></tbody></table></div></article>
 </section>
 <section id="settings" class="view hidden">
-<div class="two-col"><article class="panel padded"><h2>Account</h2><p id="account-email"></p><form id="password-form"><label for="current-password">Current password</label><input type="password" autocomplete="current-password" id="current-password" required maxlength="256"><label for="new-password">New password (12+ characters)</label><input type="password" autocomplete="new-password" id="new-password" minlength="12" maxlength="256" required><button class="btn primary">Change password</button></form></article>
+<div class="two-col"><article class="panel padded"><h2>Account</h2><p id="account-email"></p><p id="email-verification-status" class="fine"></p>
+<form id="email-verification-form" class="hidden"><button class="btn">Send verification email</button></form>
+<form id="password-form"><label for="current-password">Current password</label><input type="password" autocomplete="current-password" id="current-password" required maxlength="256"><label for="new-password">New password (12+ characters)</label><input type="password" autocomplete="new-password" id="new-password" minlength="12" maxlength="256" required><button class="btn primary">Change password</button></form></article>
 <article class="panel padded"><h2>Workspaces</h2><p>Create a separate workspace or join a team with an invitation.</p><form id="workspace-form"><label for="new-workspace-name">New workspace name</label><input id="new-workspace-name" maxlength="80" required placeholder="Product analytics"><button class="btn primary">Create workspace</button></form><form id="join-form"><label for="join-code">Invitation code</label><input id="join-code" autocomplete="off" required maxlength="150"><button class="btn secondary">Join workspace</button></form></article></div>
 <article class="panel padded"><h2>Platform administration</h2><div id="platform-locked"><p>Reserved for the deployment owner. Set a private <code>VARIANT_ADMIN_SETUP_TOKEN</code> in Vercel and redeploy before claiming the one-time platform role.</p><form id="admin-claim-form" class="compact-form"><div><label for="admin-code">Private setup code</label><input id="admin-code" type="password" autocomplete="off" required minlength="32" maxlength="150"></div><button class="btn secondary">Claim administrator</button></form></div><div id="platform-summary" class="hidden"></div></article>
 </section>
@@ -75,7 +77,24 @@ HTML = r'''<!doctype html>
 <div class="footer-bottom"><span>© 2026 <a href="https://github.com/Arghyadevs" target="_blank" rel="noopener">Arghyadip Pakhira</a></span><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a><span>Fixed-horizon analysis</span></div>
 </footer>
 </main></div></div>
-<dialog id="connect-dialog" class="auth-dialog"><div class="auth-brand"><img class="brandmark" src="/variant-logo.png" alt="" width="48" height="48"><span>variant<span class="branddot">.</span></span></div><form id="connect-form"><div class="dialog-head"><div><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle">Sign in to your private experimentation workspace.</p></div><button type="button" class="close" data-close="connect-dialog" aria-label="Close">×</button></div><div class="auth-tabs"><button type="button" id="auth-login" class="active">Sign in</button><button type="button" id="auth-signup">Create account</button></div><div id="auth-name-wrap" class="hidden"><label for="auth-name">Your name</label><input id="auth-name" autocomplete="name" maxlength="80"></div><label for="auth-email">Email address</label><input type="email" id="auth-email" autocomplete="email" maxlength="254" required placeholder="you@example.com"><label for="auth-password">Password</label><input type="password" id="auth-password" autocomplete="current-password" maxlength="256" required><p class="fine" id="auth-note">Your workspace is isolated from other users. Use a unique password.</p><button class="btn primary auth-submit" id="auth-submit">Sign in</button><div id="connect-error" role="alert" class="error"></div></form></dialog>
+<dialog id="connect-dialog" class="auth-dialog"><div class="auth-brand"><img class="brandmark" src="/variant-logo.png" alt="" width="48" height="48"><span>variant<span class="branddot">.</span></span></div><form id="connect-form"><div class="dialog-head"><div><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle">Sign in to your private experimentation workspace.</p></div><button type="button" class="close" data-close="connect-dialog" aria-label="Close">×</button></div><div class="auth-tabs"><button type="button" id="auth-login" class="active">Sign in</button><button type="button" id="auth-signup">Create account</button></div><div id="auth-name-wrap" class="hidden"><label for="auth-name">Your name</label><input id="auth-name" autocomplete="name" maxlength="80"></div><label for="auth-email">Email address</label><input type="email" id="auth-email" autocomplete="email" maxlength="254" required placeholder="you@example.com"><label for="auth-password">Password</label><input type="password" id="auth-password" autocomplete="current-password" maxlength="256" required><p class="fine" id="auth-note">Your workspace is isolated from other users. Use a unique password.</p><button class="btn primary auth-submit" id="auth-submit">Sign in</button><button type="button" id="forgot-password" class="btn">Forgot password?</button><div id="connect-error" role="alert" class="error"></div></form></dialog>
+<dialog id="forgot-dialog" class="auth-dialog" aria-labelledby="forgot-title">
+<form id="forgot-form">
+<div class="dialog-head"><div><h2 id="forgot-title">Forgot your password?</h2><p>Enter the email address for your Variant account.</p></div><button type="button" class="close" data-close="forgot-dialog" aria-label="Close">×</button></div>
+<label for="forgot-email">Email address</label><input type="email" id="forgot-email" autocomplete="email" maxlength="254" required>
+<button class="btn primary">Send reset link</button><div id="forgot-status" role="status"></div><div id="forgot-error" class="error" role="alert"></div>
+</form></dialog>
+<dialog id="account-link-dialog" class="auth-dialog" aria-labelledby="account-link-title">
+<form id="account-link-form">
+<div class="dialog-head"><div><h2 id="account-link-title"></h2><p id="account-link-description"></p></div><button type="button" class="close" data-close="account-link-dialog" aria-label="Close">×</button></div>
+<div id="reset-fields" class="hidden">
+<label for="reset-password">New password (12+ characters)</label><input type="password" autocomplete="new-password" id="reset-password" minlength="12" maxlength="256">
+<label for="reset-confirmation">Confirm new password</label><input type="password" autocomplete="new-password" id="reset-confirmation" minlength="12" maxlength="256">
+</div>
+<button type="button" class="btn primary hidden" id="verification-sign-in">Sign in</button>
+<button class="btn primary" id="account-link-submit"></button>
+<div id="account-link-error" class="error" role="alert"></div>
+</form></dialog>
 <dialog id="create-dialog"><form id="create-form"><div class="dialog-head"><div><h2>New experiment</h2><p>Start with a draft. Launch when your setup is ready.</p></div><button type="button" class="close" data-close="create-dialog" aria-label="Close">×</button></div><label for="exp-name">Experiment name</label><input id="exp-name" maxlength="250" required placeholder="Checkout button redesign"><label for="exp-id">Experiment ID</label><input id="exp-id" maxlength="96" pattern="[A-Za-z0-9_\-]+" required placeholder="checkout-v2"><label for="exp-desc">Hypothesis / description</label><textarea id="exp-desc" maxlength="2000" placeholder="What do you expect to improve?"></textarea><div class="form-row"><div><label for="exp-control">Control (A)</label><input id="exp-control" maxlength="200" required value="control"></div><div><label for="exp-treatment">Treatment (B)</label><input id="exp-treatment" maxlength="200" required value="treatment"></div></div><div class="form-row"><div><label for="exp-metric">Primary event</label><input id="exp-metric" required maxlength="200" value="conversion"></div><div><label for="exp-allocation">Treatment traffic (%)</label><input id="exp-allocation" type="number" min="1" max="99" required value="50"></div></div><div class="dialog-actions"><button type="button" class="btn secondary" data-close="create-dialog">Cancel</button><button class="btn primary">Create draft</button></div><div id="create-error" role="alert" class="error"></div></form></dialog>
 </body></html>'''
 
@@ -423,6 +442,15 @@ const pval=v=>Number.isFinite(v)?(v<0.0001?"<0.0001":v.toFixed(4)):"—";
 const nice=s=>String(s??"").replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
 const demo={experiment_id:"DEMO",name:"Homepage CTA",description:"Synthetic example",control:"original",treatment:"new_cta",primary_metric:"conversion",status:"running",treatment_allocation:.5};
 let account=null,workspaces=[],role="",authMode="login",key="",experiments=[demo],selected="DEMO",report=null,view="overview",version=0;
+let accountEmailEnabled=false, reopenVerificationAfterLogin=false;
+function readAccountLink(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ const purpose=params.get("account_action");
+ if(purpose!=="verify"&&purpose!=="reset")return null;
+ history.replaceState(null,"",location.pathname+location.search);
+ return {purpose,token:params.get("token")??""};
+}
+let accountLink=readAccountLink();
 const titles={integrations:["SDK & integrations","Connect Variant to your application with workspace-scoped keys.","DEVELOPER TOOLS"],admin:["Workspace admin","Manage access and review important changes.","WORKSPACE GOVERNANCE"],settings:["Account & settings","Manage your profile, workspaces and security.","ACCOUNT MANAGEMENT"],overview:["Experiment overview","Measure what matters. Make decisions with confidence.","EXPERIMENT INTELLIGENCE"],experiments:["Experiments","Create, launch, pause and review your tests.","EXPERIMENT MANAGEMENT"],data:["Data ingestion","Assign participants and capture conversion events.","EVENT COLLECTION"],planner:["Sample size planner","Design a test before collecting data.","EXPERIMENT DESIGN"]};
 async function api(path,{method="GET",body,credential=key}={}){
  const headers={"Accept":"application/json","X-Variant-Request":"1"};if(credential)headers["X-Workspace-ID"]=credential;if(body!==undefined)headers["Content-Type"]="application/json";
@@ -519,15 +547,35 @@ async function loadReport(){
 function clearPrivate(){clearSecrets();for(const id of ["key-table","member-table","audit-table","admin-counts","platform-summary"]){$(id).replaceChildren()}for(const id of ["current-password","new-password","admin-code","join-code"]){$(id).value=""}}
 function clearSecrets(){for(const id of ["key-secret","invite-secret"]){$(id).classList.add("hidden")}for(const id of ["key-value","invite-value"]){$(id).textContent=""}}
 async function applyIdentity(wanted){
- const r=await api("/api/v2/me",{credential:""});account=r.user;workspaces=r.workspaces;
+ const r=await api("/api/v2/me",{credential:""});account=r.user;workspaces=r.workspaces;accountEmailEnabled=r.account_email_enabled;
  $("workspace-switch").replaceChildren(...workspaces.map(w=>new Option(w.name,w.id)));
  key=(workspaces.find(w=>w.id===wanted)||workspaces[0])?.id??"";role=workspaces.find(w=>w.id===key)?.role??"";
  $("workspace-switch").value=key;experiments=[];selected="";report=null;version++;clearPrivate();mode();syncSelects();
  await reload();
 }
-function resetGuest(){account=null;workspaces=[];role="";key="";experiments=[demo];selected="DEMO";report=null;version++;clearPrivate();document.querySelectorAll("form").forEach(f=>f.reset());$("file-preview").textContent="No file selected";mode();syncSelects();navigate("overview")}
-function authTab(modeName){authMode=modeName;const signup=modeName==="signup";$("auth-login").classList.toggle("active",!signup);$("auth-signup").classList.toggle("active",signup);$("auth-name-wrap").classList.toggle("hidden",!signup);$("auth-name").required=signup;$("auth-title").textContent=signup?"Create your workspace":"Welcome back";$("auth-subtitle").textContent=signup?"Start running experiments with your own workspace.":"Sign in to your private experimentation workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("auth-password").minLength=signup?12:1;$("auth-password").autocomplete=signup?"new-password":"current-password";$("auth-note").textContent=signup?"Use a unique password of at least 12 characters. Email verification is not enabled for this beta.":"Your workspace is isolated from other users. Use a unique password.";$("connect-error").textContent=""}
+function resetGuest(){account=null;accountEmailEnabled=false;workspaces=[];role="";key="";experiments=[demo];selected="DEMO";report=null;version++;clearPrivate();document.querySelectorAll("form").forEach(f=>f.reset());$("file-preview").textContent="No file selected";mode();syncSelects();navigate("overview")}
+function authTab(modeName){authMode=modeName;const signup=modeName==="signup";$("auth-login").classList.toggle("active",!signup);$("auth-signup").classList.toggle("active",signup);$("auth-name-wrap").classList.toggle("hidden",!signup);$("auth-name").required=signup;$("forgot-password").classList.toggle("hidden",signup);$("auth-title").textContent=signup?"Create your workspace":"Welcome back";$("auth-subtitle").textContent=signup?"Start running experiments with your own workspace.":"Sign in to your private experimentation workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("auth-password").minLength=signup?12:1;$("auth-password").autocomplete=signup?"new-password":"current-password";$("auth-note").textContent=signup?"Use a unique password of at least 12 characters.":"Your workspace is isolated from other users. Use a unique password.";$("connect-error").textContent=""}
 async function openConnect(){if(key){try{await api("/api/v2/auth/logout",{method:"POST",credential:""});resetGuest();notice("Signed out.")}catch(err){notice(err.message,true)}return}authTab("login");$("connect-dialog").showModal();$("auth-email").focus()}
+function showAccountLink(){
+ if(!accountLink)return;
+ const reset=accountLink.purpose==="reset";
+ $("account-link-form").reset();
+ $("account-link-title").textContent=reset?"Reset your password":"Verify your email";
+ $("account-link-description").textContent=reset?"Choose a new password for your Variant account.":account?"Confirm the email address for "+account.email+".":"Sign in to the account that requested this verification.";
+ $("reset-fields").classList.toggle("hidden",!reset);
+ $("reset-password").required=reset;
+ $("reset-confirmation").required=reset;
+ $("verification-sign-in").classList.toggle("hidden",reset||!!account);
+ $("account-link-submit").classList.toggle("hidden",!reset&&!account);
+ $("account-link-submit").textContent=reset?"Reset password":"Verify email";
+ $("account-link-error").textContent="";
+ for(const id of ["connect-dialog","forgot-dialog"]){if($(id).open)$(id).close()}
+ if(!$("account-link-dialog").open)$("account-link-dialog").showModal();
+}
+window.addEventListener("hashchange",()=>{
+ const link=readAccountLink();
+ if(link){accountLink=link;showAccountLink()}
+});
 function openCreate(){if(!key){openConnect();return}if(role==="viewer"){notice("Editor access required.",true);return}$("create-error").textContent="";$("create-dialog").showModal();}
 async function busy(form,fn,errorEl=null){const b=form.querySelector('button:not([type="button"])');if(b.disabled)return;b.disabled=true;try{await fn()}catch(err){if(errorEl)errorEl.textContent=err.message;else notice(err.message,true)}finally{b.disabled=false;if(!key&&["assign-form","event-form","import-form"].includes(form.id))b.disabled=true;}}
 function download(name,text,type="text/csv"){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -549,8 +597,56 @@ $("connect-dialog").addEventListener("close",()=>{$("auth-password").value="";$(
 $("auth-login").addEventListener("click",()=>authTab("login"));$("auth-signup").addEventListener("click",()=>authTab("signup"));
 $("connect-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{
  $("connect-error").textContent="";const payload={email:$("auth-email").value,password:$("auth-password").value};if(authMode==="signup")payload.name=$("auth-name").value;
- await api("/api/v2/auth/"+authMode,{method:"POST",credential:"",body:payload});$("auth-password").value="";await applyIdentity();$("connect-dialog").close();navigate("overview");notice("Your private workspace is ready.");
+ await api("/api/v2/auth/"+authMode,{method:"POST",credential:"",body:payload});$("auth-password").value="";await applyIdentity();$("connect-dialog").close();navigate("overview");notice(authMode==="signup"&&accountEmailEnabled?"Check your inbox to verify your email and enable password reset.":"Your private workspace is ready.");
+ if(reopenVerificationAfterLogin){reopenVerificationAfterLogin=false;showAccountLink()}
  },$("connect-error"))});
+$("forgot-password").addEventListener("click",()=>{
+ $("forgot-form").reset();
+ $("forgot-email").value=$("auth-email").value;
+ $("forgot-status").textContent="";
+ $("forgot-error").textContent="";
+ $("connect-dialog").close();
+ $("forgot-dialog").showModal();
+});
+$("forgot-form").addEventListener("submit",ev=>{
+ ev.preventDefault();
+ busy(ev.currentTarget,async()=>{
+  $("forgot-error").textContent="";
+  $("forgot-status").textContent="";
+  await api("/api/v2/auth/forgot-password",{method:"POST",credential:"",body:{email:$("forgot-email").value}});
+  $("forgot-status").textContent="If a verified account matches that email, you’ll receive a reset link.";
+ },$("forgot-error"));
+});
+$("verification-sign-in").addEventListener("click",()=>{
+ reopenVerificationAfterLogin=true;
+ $("account-link-dialog").close();
+ openConnect();
+});
+$("account-link-dialog").addEventListener("close",()=>$("account-link-form").reset());
+$("account-link-form").addEventListener("submit",ev=>{
+ ev.preventDefault();
+ if(!accountLink)return;
+ busy(ev.currentTarget,async()=>{
+  const reset=accountLink.purpose==="reset";
+  $("account-link-error").textContent="";
+  const body={token:accountLink.token};
+  if(reset){
+   body.password=$("reset-password").value;
+   if(body.password!==$("reset-confirmation").value)throw Error("The passwords must match.");
+  }
+  await api(reset?"/api/v2/auth/reset-password":"/api/v2/auth/email/verify",{method:"POST",credential:"",body});
+  accountLink=null;
+  $("account-link-dialog").close();
+  if(reset){
+   if(account){try{await applyIdentity(key)}catch{resetGuest()}}
+   notice("Password reset. Sign in with your new password.");
+  }else{
+   await applyIdentity(key);
+   navigate("settings");
+   notice("Email verified. Password reset is now available for this account.");
+  }
+ },$("account-link-error"));
+});
 $("create-form").addEventListener("submit",ev=>{ev.preventDefault();const form=ev.currentTarget;busy(form,async()=>{
  $("create-error").textContent="";if(!key)throw Error("Connect first.");const credential=key;
  const row=await api("/experiments",{method:"POST",body:{experiment_id:$("exp-id").value.trim(),name:$("exp-name").value.trim(),description:$("exp-desc").value,control:$("exp-control").value.trim(),treatment:$("exp-treatment").value.trim(),primary_metric:$("exp-metric").value.trim(),treatment_allocation:Number($("exp-allocation").value)/100}});if(credential!==key)return;experiments.push(row);selected=row.experiment_id;form.reset();$("create-dialog").close();syncSelects();navigate("experiments");notice("Draft created. Launch it from the registry when ready.");
@@ -587,14 +683,24 @@ $("key-table").addEventListener("click",async ev=>{const b=ev.target.closest("[d
 async function loadAdmin(){if(role!=="owner")return;const scope=key;try{const rows=await api("/api/v2/members"),logs=await api("/api/v2/audit");if(scope!==key||view!=="admin")return;$("member-table").innerHTML=rows.map(x=>'<tr><td>'+e(x.name)+'</td><td>'+e(x.email)+'</td><td>'+e(nice(x.role))+'</td><td>'+(x.role==="owner"?"—":'<button class="btn secondary" data-remove="'+e(x.id)+'">Remove</button>')+'</td></tr>').join("");$("admin-counts").innerHTML=line("Members",num(rows.length))+line("Editors",num(rows.filter(x=>x.role==="editor").length))+line("Viewers",num(rows.filter(x=>x.role==="viewer").length));$("audit-table").innerHTML=logs.map(x=>'<tr><td>'+e(x.action)+'</td><td>'+e(x.detail||"—")+'</td><td>'+e(date(x.created_at))+'</td></tr>').join("")||'<tr><td colspan="3">No changes yet.</td></tr>'}catch(err){notice(err.message,true)}}
 $("invite-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{clearSecrets();const scope=key;const r=await api("/api/v2/invites",{method:"POST",body:{role:$("invite-role").value}});if(scope!==key||view!=="admin")return;$("invite-value").textContent=r.code;$("invite-secret").classList.remove("hidden");await loadAdmin()})});
 $("member-table").addEventListener("click",async ev=>{const b=ev.target.closest("[data-remove]");if(!b||!confirm("Remove this member from the workspace?"))return;try{await api("/api/v2/members/"+enc(b.dataset.remove),{method:"DELETE"});await loadAdmin();notice("Member removed.")}catch(err){notice(err.message,true)}});
-async function loadSettings(){if(!account)return;$("account-email").textContent=account.name+" · "+account.email;$("platform-locked").classList.toggle("hidden",!!account.platform_admin);$("platform-summary").classList.toggle("hidden",!account.platform_admin);$("platform-summary").replaceChildren();if(account.platform_admin){try{const r=await api("/api/v2/admin/summary");if(!account?.platform_admin||view!=="settings")return;$("platform-summary").innerHTML='<div class="kpis">'+Object.entries(r).map(([k,v])=>stat(nice(k),num(v),"All workspaces","◎")).join("")+'</div>'}catch(err){notice(err.message,true)}}}
+async function loadSettings(){if(!account)return;$("account-email").textContent=account.name+" · "+account.email;
+ $("email-verification-status").textContent=account.email_verified?"Email verified":accountEmailEnabled?"Verify your email to enable password reset.":"Email verification is unavailable on this installation.";
+ $("email-verification-form").classList.toggle("hidden",account.email_verified||!accountEmailEnabled);
+ $("platform-locked").classList.toggle("hidden",!!account.platform_admin);$("platform-summary").classList.toggle("hidden",!account.platform_admin);$("platform-summary").replaceChildren();if(account.platform_admin){try{const r=await api("/api/v2/admin/summary");if(!account?.platform_admin||view!=="settings")return;$("platform-summary").innerHTML='<div class="kpis">'+Object.entries(r).map(([k,v])=>stat(nice(k),num(v),"All workspaces","◎")).join("")+'</div>'}catch(err){notice(err.message,true)}}}
 $("workspace-switch").addEventListener("change",async()=>{try{const wanted=$("workspace-switch").value;clearPrivate();await applyIdentity(wanted);navigate("overview");notice("Workspace switched.")}catch(err){notice(err.message,true)}});
 $("workspace-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{const r=await api("/api/v2/workspaces",{method:"POST",body:{name:$("new-workspace-name").value}});ev.target.reset();await applyIdentity(r.id);navigate("overview");notice("Workspace created.")})});
 $("join-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{const r=await api("/api/v2/workspaces/join",{method:"POST",body:{code:$("join-code").value}});ev.target.reset();await applyIdentity(r.workspace_id);navigate("overview");notice("Workspace joined.")})});
+$("email-verification-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{
+ await api("/api/v2/auth/email/resend",{method:"POST",credential:""});
+ notice("Check your inbox for a verification link.");
+})});
 $("password-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{await api("/api/v2/auth/password",{method:"POST",body:{current:$("current-password").value,new:$("new-password").value}});ev.target.reset();notice("Password updated. Other sessions signed out.")})});
 $("admin-claim-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{const code=$("admin-code").value;$("admin-code").value="";await api("/api/v2/admin/claim",{method:"POST",body:{code}});await applyIdentity(key);navigate("settings");notice("Platform administrator claimed.")})});
 mode();syncSelects();loadReport();health();
-(async()=>{try{await applyIdentity();navigate("overview")}catch(err){/* an anonymous visitor remains in demo mode */}})();
+(async()=>{
+ try{await applyIdentity();navigate("overview")}catch{/* an anonymous visitor remains in demo mode */}
+ if(accountLink)showAccountLink();
+})();
 
 '''
 
