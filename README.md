@@ -236,6 +236,8 @@ Public SDK endpoints accept only ingestion credentials, not admin privileges.
 | POST | /api/v2/auth/signup, /auth/login, /auth/logout | Same-origin auth |
 | GET | /api/v2/me | Session |
 | POST | /api/v2/auth/password | Session |
+| POST | /api/v2/auth/email/resend, /api/v2/auth/email/verify | Session |
+| POST | /api/v2/auth/forgot-password, /api/v2/auth/reset-password | Same-origin recovery |
 | POST | /api/v2/workspaces, /workspaces/join | Session |
 | GET/POST | /api/v2/experiments | Member / editor respectively |
 | POST | /api/v2/experiments/{id}/status/{status} | Editor |
@@ -265,11 +267,32 @@ variable, redeploy, sign into your own account, and enter the token under
 **Account & settings → Platform administration**. Only a single database-backed
 claim is permitted; remove the token and redeploy after successful setup.
 
-The beta authenticates email/password accounts but does **not** verify email
-ownership or provide email-based password recovery, OAuth, billing, or a public
-browser write key. A trusted mail provider and stronger signup/abuse controls
-are needed before onboarding real businesses. Do not send personal or sensitive
-information as event identifiers.
+### Email verification and password reset
+
+Set `VARIANT_PUBLIC_URL` to your dashboard’s HTTPS origin and `VARIANT_EMAIL_FROM`
+to a sender authorized by your mail provider. HTTP is allowed for local
+loopback testing. Choose one delivery method.
+
+- Set `VARIANT_RESEND_API_KEY` to use Resend over HTTPS. On Vercel, add the
+  values as private environment variables and redeploy.
+- For self-hosted SMTP, set `VARIANT_SMTP_HOST` and, if necessary,
+  `VARIANT_SMTP_PORT` (defaults to 465). The relay must support implicit TLS.
+  Set both `VARIANT_SMTP_USER` and `VARIANT_SMTP_PASSWORD` if it requires login.
+  Docker Compose reads these settings from the project's `.env`.
+
+Turn off click tracking or link rewriting for account emails. New accounts
+receive a verification link when mail is configured. Existing users can sign
+in and choose **Send verification email** under **Account & settings**. Open
+the verification link and confirm it while signed in to the same account.
+Existing workspaces and local email/password sign-in continue to work on
+installations without a mail provider.
+
+**Forgot password?** sends a link only for a verified address. Links expire
+after 30 minutes for password reset and 24 hours for verification. Variant
+stores only link token digests. Completing a reset invalidates outstanding
+reset links and signs that account out of all existing sessions.
+
+Do not send personal or sensitive information as event identifiers.
 
 ## System architecture (original Phase 1–3 pipeline)
 

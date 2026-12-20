@@ -6,9 +6,10 @@ from math import isfinite
 from secrets import compare_digest
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
+from api.account_email import deliver_account_link, get_mailer
 from api.main import ExperimentIn, EventIn, CSVIn, run
 from api.import_csv import parse_csv
 from database.workspaces import WorkspaceStore, SESSION_TTL
@@ -38,8 +39,7 @@ def secure(request):
 def cookie_name(request):
     return "__Host-variant_session" if secure(request) else "variant_session"
 
-def set_session(request,response,db,uid):
-    token=run(db.new_session,uid)
+def set_session(request,response,token):
     response.set_cookie(cookie_name(request),token,max_age=SESSION_TTL,httponly=True,
                         secure=secure(request),samesite="lax",path="/")
 
@@ -107,9 +107,9 @@ def sdk_context(request:Request,db=Depends(get_store)):
     rate(db,"sdk:"+key["id"],120,60)
     return key["workspace_id"]
 
-class Login(BaseModel):
+class EmailAddress(BaseModel):
     email: str=Field(min_length=3,max_length=254)
-    password: str=Field(min_length=1,max_length=256)
+
     @field_validator("email")
     @classmethod
     def normalize(cls,value):
@@ -117,6 +117,9 @@ class Login(BaseModel):
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+",email):
             raise ValueError("Enter a valid email address")
         return email
+
+class Login(EmailAddress):
+    password: str=Field(min_length=1,max_length=256)
 
 class Signup(Login):
     name: str=Field(min_length=1,max_length=80)
@@ -142,6 +145,12 @@ class PasswordChange(BaseModel):
     current: str=Field(min_length=1,max_length=256)
     new: str=Field(min_length=12,max_length=256)
 
+class AccountToken(BaseModel):
+    token: str = Field(min_length=43, max_length=43, pattern=r"^[A-Za-z0-9_-]+$")
+
+class PasswordReset(AccountToken):
+    password: str = Field(min_length=12, max_length=256)
+
 class Invite(BaseModel):
     role: Literal["editor","viewer"]="editor"
 
@@ -157,23 +166,25 @@ def health(db=Depends(get_store)):
     return {"status":"ok","version":"2.0","storage":db.kind,"schema_ready":True}
 
 @router.post("/auth/signup",status_code=201,dependencies=[Depends(csrf)])
-def signup(payload:Signup,request:Request,response:Response,db=Depends(get_store)):
+def signup(payload:Signup,request:Request,response:Response,background:BackgroundTasks,db=Depends(get_store)):
     rate(db,"signup-ip:"+ip(request),10,3600)
     uid=run(db.register,payload.email,payload.name,payload.password)
-    set_session(request,response,db,uid)
+    set_session(request,response,run(db.new_session,uid))
+    if mailer := get_mailer():
+        background.add_task(deliver_account_link, db, mailer, payload.email, "verify")
     return {"ok":True}
 
 @router.post("/auth/login",dependencies=[Depends(csrf)])
 def login(payload:Login,request:Request,response:Response,db=Depends(get_store)):
     rate(db,"login-ip:"+ip(request),40,600)
     rate(db,"login-email:"+payload.email,8,600)
-    uid=run(db.authenticate,payload.email,payload.password)
-    if not uid:
+    token=run(db.login_session,payload.email,payload.password)
+    if not token:
         raise HTTPException(401,"Incorrect email or password")
     old=request.cookies.get(cookie_name(request))
     if old:
         run(db.logout,old)
-    set_session(request,response,db,uid)
+    set_session(request,response,token)
     return {"ok":True}
 
 @router.post("/auth/logout",dependencies=[Depends(csrf)])
@@ -185,13 +196,55 @@ def logout(request:Request,response:Response,db=Depends(get_store)):
 @router.post("/auth/password")
 def change_password(payload:PasswordChange,request:Request,response:Response,account=Depends(user),db=Depends(get_store)):
     rate(db,"password:"+account["id"],5,600)
-    run(db.change_password,account["id"],payload.current,payload.new)
-    set_session(request,response,db,account["id"])
+    token=run(db.change_password,account["id"],payload.current,payload.new)
+    set_session(request,response,token)
     return {"ok":True}
+
+def require_mailer():
+    mailer = get_mailer()
+    if mailer is None:
+        raise HTTPException(503, "Account email is unavailable on this installation")
+    return mailer
+
+
+@router.post("/auth/email/resend", status_code=202)
+def resend_verification(background: BackgroundTasks, account=Depends(user), db=Depends(get_store)):
+    mailer = require_mailer()
+    rate(db, "email-verification:" + account["id"], 5, 3600)
+    background.add_task(deliver_account_link, db, mailer, account["email"], "verify")
+    return {"ok": True}
+
+
+@router.post("/auth/email/verify")
+def verify_email(payload: AccountToken, account=Depends(user), db=Depends(get_store)):
+    rate(db, "email-verify:" + account["id"], 15, 600)
+    run(db.verify_email, account["id"], payload.token)
+    return {"ok": True}
+
+
+@router.post("/auth/forgot-password", status_code=202, dependencies=[Depends(csrf)])
+def forgot_password(payload: EmailAddress, request: Request, background: BackgroundTasks, db=Depends(get_store)):
+    mailer = require_mailer()
+    rate(db, "password-reset-request-ip:" + ip(request), 20, 3600)
+    # Hide both account lookup and mail delivery behind the same accepted response.
+    if run(db.limit, "password-reset-request-email:" + payload.email, 5, 3600):
+        background.add_task(deliver_account_link, db, mailer, payload.email, "reset")
+    return {"ok": True}
+
+
+@router.post("/auth/reset-password", dependencies=[Depends(csrf)])
+def reset_password(payload: PasswordReset, request: Request, background: BackgroundTasks, db=Depends(get_store)):
+    rate(db, "password-reset-attempt:" + ip(request), 15, 600)
+    email = run(db.reset_password, payload.token, payload.password)
+    if mailer := get_mailer():
+        background.add_task(mailer.send, email, "Your Variant password was changed",
+                            "Your Variant password was reset. If you didn't do this, contact your Variant administrator.")
+    return {"ok": True}
+
 
 @router.get("/me")
 def me(account=Depends(user),db=Depends(get_store)):
-    return {"user":account,"workspaces":run(db.workspaces,account["id"])}
+    return {"user":account,"workspaces":run(db.workspaces,account["id"]), "account_email_enabled": get_mailer() is not None}
 
 @router.post("/workspaces",status_code=201)
 def create_workspace(payload:Name,account=Depends(user),db=Depends(get_store)):

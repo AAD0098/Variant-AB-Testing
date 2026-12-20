@@ -12,6 +12,7 @@ from engine.experiment import Experiment
 
 SESSION_TTL = 7 * 86400
 PASSWORD_ROUNDS = 600_000
+ACCOUNT_TOKEN_TTL = {"verify": 86400, "reset": 1800}
 ACCOUNT_SCHEMA = (
     """CREATE TABLE IF NOT EXISTS variant_users (
         id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -28,6 +29,12 @@ ACCOUNT_SCHEMA = (
         digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES variant_users(id),
         expires_at BIGINT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS variant_sessions_expiry ON variant_sessions(expires_at)",
+    """CREATE TABLE IF NOT EXISTS variant_verified_emails (
+        user_id TEXT PRIMARY KEY REFERENCES variant_users(id), verified_at BIGINT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS variant_account_tokens (
+        digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES variant_users(id),
+        purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')), expires_at BIGINT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS variant_account_tokens_user ON variant_account_tokens(user_id,purpose)",
     """CREATE TABLE IF NOT EXISTS variant_keys (
         id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES variant_workspaces(id),
         name TEXT NOT NULL, digest TEXT UNIQUE NOT NULL, prefix TEXT NOT NULL,
@@ -135,23 +142,31 @@ class WorkspaceStore(SQLRepository):
             self._new_workspace(c,uid,name+"'s workspace")
         return uid
 
-    def authenticate(self,email,password):
+    def login_session(self,email,password):
         self.initialize()
         with self._transaction() as c:
             row=self._execute(c,"SELECT id,password_hash FROM variant_users WHERE email=?",(email,)).fetchone()
         # Use an equivalent work factor for missing accounts.
         candidate=row["password_hash"] if row else "00"*16+":"+"00"*32
-        ok=verify_password(password,candidate)
-        return row["id"] if row and ok else None
+        if not verify_password(password,candidate) or not row:
+            return None
+        with self._transaction(write=True) as c:
+            current = self._lock_user(c, row["id"])
+            if current and current["password_hash"] == candidate:
+                return self._insert_session(c, row["id"])
+        return None
 
     def new_session(self,uid):
-        token=token_urlsafe(32)
         with self._transaction(write=True) as c:
-            self._execute(c,"DELETE FROM variant_sessions WHERE expires_at<=?",(now(),))
-            # Limit stored sessions per user; excess logins expire older sessions.
-            self._execute(c,"""DELETE FROM variant_sessions WHERE user_id=? AND digest NOT IN
-                (SELECT digest FROM variant_sessions WHERE user_id=? ORDER BY expires_at DESC,digest LIMIT 9)""",(uid,uid))
-            self._execute(c,"INSERT INTO variant_sessions VALUES(?,?,?)",(digest(token),uid,now()+SESSION_TTL))
+            return self._insert_session(c, uid)
+
+    def _insert_session(self,c,uid):
+        token=token_urlsafe(32)
+        self._execute(c,"DELETE FROM variant_sessions WHERE user_id=? AND expires_at<=?",(uid,now()))
+        # Limit stored sessions per user; excess logins expire older sessions.
+        self._execute(c,"""DELETE FROM variant_sessions WHERE user_id=? AND digest NOT IN
+            (SELECT digest FROM variant_sessions WHERE user_id=? ORDER BY expires_at DESC,digest LIMIT 9)""",(uid,uid))
+        self._execute(c,"INSERT INTO variant_sessions VALUES(?,?,?)",(digest(token),uid,now()+SESSION_TTL))
         return token
 
     def session(self,token):
@@ -159,9 +174,12 @@ class WorkspaceStore(SQLRepository):
         if not token or len(token)>128:
             return None
         with self._transaction() as c:
-            row=self._execute(c,"""SELECT u.id,u.email,u.name,u.platform_admin FROM variant_sessions s
-                JOIN variant_users u ON u.id=s.user_id WHERE s.digest=? AND s.expires_at>?""",(digest(token),now())).fetchone()
-        return dict(row) if row else None
+            row=self._execute(c,"""SELECT u.id,u.email,u.name,u.platform_admin,(v.user_id IS NOT NULL) AS email_verified
+                FROM variant_sessions s JOIN variant_users u ON u.id=s.user_id
+                LEFT JOIN variant_verified_emails v ON v.user_id=u.id
+                WHERE s.digest=? AND s.expires_at>?""",(digest(token),now())).fetchone()
+            # SQLite represents SQL booleans as integers.
+            return {**dict(row), "email_verified": bool(row["email_verified"])} if row else None
 
     def logout(self,token):
         self.initialize()
@@ -179,7 +197,62 @@ class WorkspaceStore(SQLRepository):
             result=self._execute(c,"UPDATE variant_users SET password_hash=? WHERE id=? AND password_hash=?",(encoded,user,row["password_hash"]))
             if result.rowcount!=1:
                 raise ValueError("Password changed; sign in again")
-            self._execute(c,"DELETE FROM variant_sessions WHERE user_id=?",(user,))
+            self._revoke_password_credentials(c, user)
+            return self._insert_session(c, user)
+
+    def _lock_user(self, conn, uid):
+        lock = " FOR UPDATE" if self.database_url else ""
+        return self._execute(conn, "SELECT email,password_hash FROM variant_users WHERE id=?" + lock, (uid,)).fetchone()
+
+    def _revoke_password_credentials(self, conn, uid):
+        self._execute(conn, "DELETE FROM variant_sessions WHERE user_id=?", (uid,))
+        self._execute(conn, "DELETE FROM variant_account_tokens WHERE user_id=? AND purpose='reset'", (uid,))
+
+    def issue_account_token(self, email, purpose):
+        token = token_urlsafe(32)
+        with self._transaction(write=True) as conn:
+            lock = " FOR UPDATE" if self.database_url else ""
+            user = self._execute(conn, "SELECT id FROM variant_users WHERE email=?" + lock, (email,)).fetchone()
+            if not user:
+                return None
+            uid = user["id"]
+            verified = self._execute(conn, "SELECT 1 FROM variant_verified_emails WHERE user_id=?", (uid,)).fetchone()
+            if bool(verified) != (purpose == "reset"):
+                return None
+            stamp = now()
+            self._execute(conn, "DELETE FROM variant_account_tokens WHERE user_id=? AND expires_at<=?", (uid, stamp))
+            self._execute(conn, "INSERT INTO variant_account_tokens VALUES (?,?,?,?)",
+                          (digest(token), uid, purpose, stamp + ACCOUNT_TOKEN_TTL[purpose]))
+        return token
+
+    def _consume_account_token(self, conn, token, purpose, expected_uid=None):
+        token_digest = digest(token)
+        match = self._execute(conn, """SELECT user_id FROM variant_account_tokens
+            WHERE digest=? AND purpose=? AND expires_at>?""", (token_digest, purpose, now())).fetchone()
+        if match and (expected_uid is None or match["user_id"] == expected_uid):
+            uid = match["user_id"]
+            user = self._lock_user(conn, uid)
+            if user:
+                consumed = self._execute(conn, "DELETE FROM variant_account_tokens WHERE digest=? AND expires_at>?",
+                                         (token_digest, now()))
+                if consumed.rowcount == 1:
+                    return uid, user["email"]
+        raise ValueError("This link is invalid or expired. Request a new one.")
+
+    def verify_email(self, uid, token):
+        with self._transaction(write=True) as conn:
+            self._consume_account_token(conn, token, "verify", expected_uid=uid)
+            self._execute(conn, "INSERT INTO variant_verified_emails VALUES (?,?) ON CONFLICT(user_id) DO NOTHING",
+                          (uid, now()))
+            self._execute(conn, "DELETE FROM variant_account_tokens WHERE user_id=? AND purpose='verify'", (uid,))
+
+    def reset_password(self, token, new_password):
+        encoded = password_hash(new_password)
+        with self._transaction(write=True) as conn:
+            uid, email = self._consume_account_token(conn, token, "reset")
+            self._execute(conn, "UPDATE variant_users SET password_hash=? WHERE id=?", (encoded, uid))
+            self._revoke_password_credentials(conn, uid)
+        return email
 
     def workspaces(self,uid):
         with self._transaction() as c:
