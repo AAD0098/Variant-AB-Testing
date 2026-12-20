@@ -42,12 +42,15 @@ def main():
                 action = page.get_by_role("link", name=button, exact=True).first
                 expect(action).to_be_visible()
                 assert action.bounding_box()["height"] >= 44, "CTA must have a touch-friendly target"
+                author_credit = page.get_by_role("link", name="Arghyadip Pakhira", exact=True)
+                expect(author_credit).to_be_visible()
+                expect(author_credit).to_have_attribute("href", "https://arghyadevs.dev")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), (
                     f"{kind} overflows {width}px"
                 )
                 if screenshot_dir:
                     page.screenshot(path=str(Path(screenshot_dir) / f"{kind}-{width}.png"), full_page=True)
-            print(f"{width}px: all five branded emails render with logo, readable header, CTA and no overflow")
+            print(f"{width}px: all five branded emails render with logo, CTA, portfolio credit and no overflow")
             page.close()
         browser.close()
 

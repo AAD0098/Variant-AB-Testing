@@ -18,6 +18,8 @@ class Document(HTMLParser):
         super().__init__()
         self.tags = []
         self.links = []
+        self.link_labels = []
+        self._link_text = None
         self.images = []
         self.feed(content)
 
@@ -26,8 +28,18 @@ class Document(HTMLParser):
         self.tags.append(tag)
         if tag == "a":
             self.links.append(attrs["href"])
+            self._link_text = []
         if tag == "img":
             self.images.append(attrs)
+
+    def handle_data(self, data):
+        if self._link_text is not None:
+            self._link_text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._link_text is not None:
+            self.link_labels.append("".join(self._link_text))
+            self._link_text = None
 
 
 @pytest.mark.parametrize("content", [
@@ -44,7 +56,12 @@ def test_brand_and_safe_email_markup(content):
     assert len(doc.images) == 1
     assert doc.images[0]["src"] == ORIGIN + "/variant-logo.png"
     assert doc.images[0]["alt"] == "Variant logo"
-    assert doc.links and all(urlsplit(url).netloc == urlsplit(ORIGIN).netloc for url in doc.links)
+    portfolio = "https://arghyadevs.dev"
+    assert doc.links.count(portfolio) == 1
+    assert list(zip(doc.link_labels, doc.links)).count(("Arghyadip Pakhira", portfolio)) == 1
+    assert f"Built by Arghyadip Pakhira ({portfolio})" in content.text
+    action_links = [url for url in doc.links if url != portfolio]
+    assert action_links and all(urlsplit(url).netloc == urlsplit(ORIGIN).netloc for url in action_links)
     assert not {"script", "form", "iframe"}.intersection(doc.tags)
     assert 'width="100%"' in content.html and "max-width:600px" in content.html
     assert "@media only screen and (max-width: 600px)" in content.html
