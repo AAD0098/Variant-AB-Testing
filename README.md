@@ -113,6 +113,26 @@ erDiagram
 
 ### JavaScript SDK (Node.js 18+)
 
+### Try it locally
+
+Start the [local server](#quickstart) and launch a fresh experiment with ID
+`sdk-demo` and primary event `conversion`. In **SDK & integrations**, create a
+server-side ingestion key for the same workspace. Set `VARIANT_KEY` in a
+second terminal using your secret manager. From the repository root, run
+[the example](sdk/example.mjs) with Node.js 18+ (no npm install required).
+
+```sh
+node sdk/example.mjs sdk-demo
+```
+
+Replace `sdk-demo` with the ID of a running experiment whose primary event is
+`conversion`. The example records a `conversion` event, so the report counts it
+only when that event matches the experiment’s primary event. Run the command
+twice and check **Overview**. The example reuses the same participant and event
+IDs, so a fresh experiment still shows one participant and one conversion.
+
+### Integrate with your server
+
 Download `sdk/variant-sdk.mjs` or use the dashboard download action. The key is
 only for a trusted server. Never put it in HTML, frontend bundles, a mobile app,
 or a public Git repository. Use your own backend to serve browser variant
