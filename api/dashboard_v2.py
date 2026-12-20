@@ -40,7 +40,13 @@ HTML = r'''<!doctype html>
 <div id="overview-content" aria-busy="true"><div class="panel skeleton-report"><div role="status">Loading experiment results…</div><div class="skeleton-line"></div><div class="skeleton-line short"></div></div></div>
 </section>
 <section id="experiments" class="view hidden">
-<div class="panel"><div class="panel-head"><div><h2>Experiment registry</h2><p>Review configurations and manage the experiment lifecycle.</p></div><input id="search" type="search" aria-label="Search experiments" placeholder="Search experiments…"></div><div class="table-wrap"><table><thead><tr><th>Experiment</th><th>Primary metric</th><th>Traffic to B</th><th>Status</th><th>Action</th></tr></thead><tbody id="experiment-table"></tbody></table></div></div>
+<div class="panel"><div class="panel-head"><div><h2>Experiment registry</h2><p>Review configurations and manage the experiment lifecycle.</p></div>
+<div class="registry-filters"><input id="search" type="search" aria-label="Search experiments" placeholder="Search experiments…">
+<select id="status-filter" aria-label="Filter experiments by status">
+<option value="">All statuses</option><option value="draft">Draft</option>
+<option value="running">Running</option><option value="paused">Paused</option>
+<option value="completed">Completed</option>
+</select></div></div><div class="table-wrap"><table><thead><tr><th>Experiment</th><th>Primary metric</th><th>Traffic to B</th><th>Status</th><th>Action</th></tr></thead><tbody id="experiment-table"></tbody></table></div></div>
 </section>
 <section id="data" class="view hidden">
 <div class="panel data-top"><div><h2>Collect experiment data</h2><p>Choose a running experiment. Assignment is deterministic and events are deduplicated.</p></div><div><label for="data-select">Experiment</label><select id="data-select"></select></div></div>
@@ -235,7 +241,9 @@ textarea { min-height: 84px; resize: vertical; }
 .padded,.chart-panel,.decision-panel { padding: 21px; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 21px; border-bottom: 1px solid var(--border); }
 .panel-head.plain { padding: 0 0 15px; border: none; }
-.panel-head input { width: 220px; }
+.registry-filters { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.registry-filters input { flex: 1 1 200px; }
+.registry-filters select { flex: 1 1 140px; }
 .chart-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .legend { display: flex; gap: 13px; flex-wrap: wrap; font-size: 11px; white-space: nowrap; color: var(--muted); margin-top: 3px; }
 .legend i,.allocation-labels i { display:inline-block; width:8px;height:8px;border-radius:2px;margin-right:5px; }
@@ -418,7 +426,7 @@ pre { padding:17px; border-radius:10px; background:#0b101b; border:1px solid #29
   .kpi-title { font-size:11px; }
   .mini-icon { height:26px; width:26px; font-size:15px; }
   .panel-head { align-items:flex-start; flex-direction:column; padding:16px; }
-  .panel-head input { width:100%; }
+  .registry-filters { width:100%; }
   .padded,.chart-panel,.decision-panel { padding:16px; }
   .chart-heading { flex-wrap:wrap; }
   .data-top { flex-direction:column; align-items:stretch; }
@@ -518,7 +526,10 @@ function updateDataOptions(){
  $("data-select").disabled=!key||!$("data-select").options.length;
 }
 function renderRegistry(){
- const query=$("search").value.toLowerCase(),rows=experiments.filter(x=>(x.name+" "+x.experiment_id).toLowerCase().includes(query));
+ const query=$("search").value.toLowerCase(),status=$("status-filter").value;
+ const rows=experiments.filter(x=>
+  (!status||x.status===status)&&(x.name+" "+x.experiment_id).toLowerCase().includes(query)
+ );
  $("experiment-table").innerHTML=rows.length?rows.map(x=>{
   const buttons=key&&role!=="viewer"?({draft:["running"],running:["paused","completed"],paused:["running","completed"],completed:[]}[x.status]??[]).map(s=>'<button class="btn secondary" data-transition="'+e(s)+'" data-id="'+e(x.experiment_id)+'">'+({running:x.status==="paused"?"Resume":"Launch",paused:"Pause",completed:"Complete"}[s])+'</button>').join(""):"";
   return '<tr><td><strong>'+e(x.name)+'</strong><small>'+e(x.experiment_id)+'</small></td><td>'+e(x.primary_metric)+'</td><td>'+pct(x.treatment_allocation)+'</td><td><span class="state '+e(x.status)+'">'+e(nice(x.status))+'</span></td><td><div class="row-actions"><button class="btn secondary" data-report="'+e(x.experiment_id)+'">Report</button>'+buttons+'</div></td></tr>'
@@ -628,6 +639,7 @@ $("menu-scrim").addEventListener("click",()=>{setMobileMenu(false);$("mobile-men
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&document.querySelector(".sidebar").classList.contains("open")){setMobileMenu(false);$("mobile-menu").focus()}});
 matchMedia("(max-width:850px)").addEventListener("change",()=>setMobileMenu(false));
 $("connect").addEventListener("click",openConnect);$("banner-connect").addEventListener("click",openConnect);$("new-experiment").addEventListener("click",openCreate);$("refresh").addEventListener("click",()=>{reload();health()});
+$("status-filter").addEventListener("change",renderRegistry);
 $("search").addEventListener("input",renderRegistry);$("export").addEventListener("click",exportReport);
 $("experiment-select").addEventListener("change",()=>{selected=$("experiment-select").value;loadReport()});$("alpha").addEventListener("change",loadReport);
 $("connect-dialog").addEventListener("close",()=>{$("auth-password").value="";$("connect-error").textContent=""});
