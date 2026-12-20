@@ -33,6 +33,20 @@ def check_layout(page):
     assert not overflow, "Document has horizontal overflow"
 
 
+def check_google_branding(page):
+    button = page.get_by_role("button", name="Sign in with Google", exact=True)
+    expect(button).to_be_visible()
+    logo = button.locator("img.google-mark")
+    expect(logo).to_be_visible()
+    expect(logo).to_have_attribute("alt", "")
+    expect(logo).to_have_attribute("src", "/google-g.png")
+    assert logo.evaluate("image => image.complete && image.naturalWidth > 0")
+    assert button.bounding_box()["height"] >= 44
+    assert button.evaluate("button => getComputedStyle(button).backgroundColor") == "rgb(255, 255, 255)"
+    assert button.evaluate("button => button.scrollWidth <= button.clientWidth + 1")
+    check_layout(page)
+
+
 def overview(page, url):
     page.goto(url)
     expect(page.get_by_role("heading", name="Conversion rate by variant")).to_be_visible()
@@ -85,6 +99,7 @@ def google_signin_controls(page, url):
 
     page.reload()
     page.locator("#connect").click()
+    check_google_branding(page)
     with page.expect_request(start) as request:
         page.get_by_role("button", name="Sign in with Google", exact=True).click()
     assert request.value.method == "POST"
@@ -189,6 +204,7 @@ def main():
                 for width in (390, 320):
                     mobile = browser.new_page(viewport={"width":width,"height":844}, is_mobile=True, has_touch=True, reduced_motion="reduce")
                     mobile.on("pageerror", lambda error: errors.append(str(error)))
+                    mobile.route("**/api/v2/auth/options", lambda route: route.fulfill(json={"google_enabled": True}))
                     overview(mobile, url)
                     expect(mobile.locator("#sidebar")).not_to_be_visible()
                     mobile.locator("#mobile-menu").click()
@@ -202,6 +218,7 @@ def main():
                     check_layout(mobile)
                     mobile.locator("#connect").click()
                     expect(mobile.locator("#connect-dialog")).to_be_visible()
+                    check_google_branding(mobile)
                     check_layout(mobile)
                     mobile.locator("#connect-dialog").get_by_role("button",name="Close").click()
                     expect(mobile.locator("#connect-dialog")).not_to_be_visible()
