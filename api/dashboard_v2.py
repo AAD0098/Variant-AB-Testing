@@ -8,7 +8,7 @@ HTML = r'''<!doctype html>
 <link rel="icon" type="image/png" sizes="480x480" href="/variant-logo.png">
 <link rel="stylesheet" href="/dashboard.css"><script src="/dashboard.js" defer></script></head>
 <body><div class="shell">
-<aside class="sidebar">
+<aside class="sidebar" id="sidebar">
 <a href="/" class="brand"><img class="brandmark" src="/variant-logo.png" alt="" width="48" height="48"><span>variant<span class="branddot">.</span><small>EXPERIMENTATION LAB</small></span></a>
 <div class="workspace"><span class="workspace-icon">V</span><div class="workspace-info"><strong id="workspace-label">Demo workspace</strong><small id="workspace-role">Read-only preview</small><select id="workspace-switch" class="hidden" aria-label="Switch workspace"></select></div></div>
 <nav aria-label="Main navigation">
@@ -29,7 +29,7 @@ HTML = r'''<!doctype html>
 <div class="profile"><span class="avatar" id="profile-avatar">V</span><div><strong id="profile-name">Guest explorer</strong><small id="mode-label">Demo workspace</small></div></div></div>
 </aside>
 <div class="main">
-<header class="topbar"><div class="crumb"><button id="mobile-menu" aria-label="Toggle menu">☰</button><span>Workspace</span><span class="slash">/</span><strong id="crumb">Overview</strong></div><div class="top-actions"><span id="mode-pill" class="chip demo-chip"><span class="dot"></span> Demo mode</span><button class="btn secondary" id="connect">Sign in / Create account</button></div></header>
+<header class="topbar"><div class="crumb"><button id="mobile-menu" aria-label="Toggle menu" aria-controls="sidebar" aria-expanded="false">☰</button><span>Workspace</span><span class="slash">/</span><strong id="crumb">Overview</strong></div><div class="top-actions"><span id="mode-pill" class="chip demo-chip"><span class="dot"></span> Demo mode</span><button class="btn secondary" id="connect">Sign in / Create account</button></div></header>
 <main>
 <div id="banner" class="banner"><span class="banner-icon">ⓘ</span><div><strong>Explore with sample data</strong><span id="banner-copy"> This read-only demo uses synthetic experiment results. Create a free account to run your own experiments.</span></div><button id="banner-connect" class="textbtn">Get started ↗</button></div>
 <div class="pagehead"><div><div id="section-label" class="eyebrow">EXPERIMENT INTELLIGENCE</div><h1 id="page-title">Experiment overview</h1><p id="page-subtitle">Measure what matters. Make decisions with confidence.</p></div><div class="page-actions"><button class="btn secondary" id="refresh">↻ Refresh</button><button class="btn primary" id="new-experiment">＋ New experiment</button></div></div>
@@ -121,13 +121,14 @@ function mode(){
  $("new-experiment").disabled=live&&!editable; $("admin-nav").classList.toggle("hidden",!live||role!=="owner");$("settings-nav").classList.toggle("hidden",!live);
  $("workspace-switch").classList.toggle("hidden",!live);$("workspace-label").textContent=workspaces.find(w=>w.id===key)?.name??"Demo workspace";$("workspace-role").textContent=live?nice(role):"Read-only preview";$("profile-name").textContent=account?.name??"Guest explorer";$("profile-avatar").textContent=(account?.name??"V").slice(0,1).toUpperCase();
 }
+function setMobileMenu(open){document.querySelector(".sidebar").classList.toggle("open",open);$("mobile-menu").setAttribute("aria-expanded",String(open))}
 function navigate(next){
  clearSecrets(); if(next==="admin"&&role!=="owner")next="overview";if(next==="settings"&&!key)next="overview";view=next;for(const v of Object.keys(titles))$(v).classList.toggle("hidden",v!==view);
  document.querySelectorAll("[data-view]").forEach(x=>{x.classList.toggle("active",x.dataset.view===view);if(x.dataset.view===view)x.setAttribute("aria-current","page");else x.removeAttribute("aria-current")});
  $("crumb").textContent=nice(view==="data"?"Data ingestion":view==="planner"?"Sample size planner":view);
  [$("page-title").textContent,$("page-subtitle").textContent,$("section-label").textContent]=titles[view];
  $("refresh").classList.toggle("hidden",view==="planner");
- document.querySelector(".sidebar").classList.remove("open");notice();
+ setMobileMenu(false);notice();
  if(next==="overview")loadReport();
  if(next==="experiments")renderRegistry();
  if(next==="data")updateDataOptions();if(next==="integrations")loadKeys();if(next==="admin")loadAdmin();if(next==="settings")loadSettings();
@@ -211,7 +212,7 @@ function exportReport(){if(!report)return;const r=report, a=r.decision.analysis,
 function dataExperiment(){if(!key)throw Error("Connect your private workspace first.");const id=$("data-select").value;if(!id)throw Error("Launch an experiment first.");return id;}
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.view)));
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>$(b.dataset.close).close()));
-$("mobile-menu").addEventListener("click",()=>document.querySelector(".sidebar").classList.toggle("open"));
+$("mobile-menu").addEventListener("click",()=>setMobileMenu(!document.querySelector(".sidebar").classList.contains("open")));
 $("connect").addEventListener("click",openConnect);$("banner-connect").addEventListener("click",openConnect);$("new-experiment").addEventListener("click",openCreate);$("refresh").addEventListener("click",()=>{reload();health()});
 $("search").addEventListener("input",renderRegistry);$("export").addEventListener("click",exportReport);
 $("experiment-select").addEventListener("change",()=>{selected=$("experiment-select").value;loadReport()});$("alpha").addEventListener("change",loadReport);
