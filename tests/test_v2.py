@@ -117,5 +117,13 @@ class VariantTwoTests(unittest.TestCase):
             self.assertEqual(r.json()["events"],1)
             self.assertEqual(self.request(self.a,"POST","/experiments/checkout/import",h,json=csv).json()["duplicates"],1)
 
+    def test_mobile_menu_exposes_sidebar_state(self):
+        html=self.a.get("/").text
+        self.assertIn('<aside class="sidebar" id="sidebar">',html)
+        self.assertIn('aria-controls="sidebar" aria-expanded="false"',html)
+        js=self.a.get("/dashboard.js").text
+        self.assertIn('setAttribute("aria-expanded",String(open))',js)
+        self.assertIn('setMobileMenu(false)',js)
+
 if __name__=="__main__":
     unittest.main()
