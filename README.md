@@ -113,8 +113,10 @@ second terminal using your secret manager. From the repository root, run
 node sdk/example.mjs sdk-demo
 ```
 
-Replace `sdk-demo` with your running experiment ID. Run the command twice
-and check **Overview**. The example reuses the same participant and event
+Replace `sdk-demo` with the ID of a running experiment whose primary event is
+`conversion`. The example records a `conversion` event, so the report counts it
+only when that event matches the experiment’s primary event. Run the command
+twice and check **Overview**. The example reuses the same participant and event
 IDs, so a fresh experiment still shows one participant and one conversion.
 
 ### Integrate with your server
