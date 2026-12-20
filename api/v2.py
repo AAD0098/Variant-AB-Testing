@@ -1,5 +1,7 @@
 """Variant 2.0 session-authenticated workspace and ingestion API."""
 import logging
+from email.errors import HeaderParseError
+from email.headerregistry import Address
 import os
 import re
 from functools import lru_cache
@@ -161,6 +163,21 @@ class GoogleLink(BaseModel):
 
 class Invite(BaseModel):
     role: Literal["editor","viewer"]="editor"
+    email: str | None = Field(default=None, min_length=3, max_length=254)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_recipient(cls, value):
+        if value is None:
+            return None
+        email = EmailAddress(email=value).email
+        try:
+            address = Address(addr_spec=email)
+            if not address.username or not address.domain:
+                raise ValueError("Invalid recipient")
+        except (HeaderParseError, ValueError):
+            raise ValueError("Enter one valid email address") from None
+        return email
 
 class Code(BaseModel):
     code: str=Field(min_length=16,max_length=150)
@@ -202,10 +219,12 @@ def logout(request:Request,response:Response,db=Depends(get_store)):
     return {"ok":True}
 
 @router.post("/auth/password")
-def change_password(payload:PasswordChange,request:Request,response:Response,account=Depends(user),db=Depends(get_store)):
+def change_password(payload:PasswordChange,request:Request,response:Response,background:BackgroundTasks,account=Depends(user),db=Depends(get_store)):
     rate(db,"password:"+account["id"],5,600)
     token=run(db.change_password,account["id"],payload.current,payload.new)
     set_session(request,response,token)
+    if account["email_verified"] and (mailer := get_mailer()):
+        background.add_task(mailer.send_password_changed, account["email"])
     return {"ok":True}
 
 def require_mailer():
@@ -224,9 +243,12 @@ def resend_verification(background: BackgroundTasks, account=Depends(user), db=D
 
 
 @router.post("/auth/email/verify")
-def verify_email(payload: AccountToken, account=Depends(user), db=Depends(get_store)):
+def verify_email(payload: AccountToken, background: BackgroundTasks, account=Depends(user), db=Depends(get_store)):
     rate(db, "email-verify:" + account["id"], 15, 600)
     run(db.verify_email, account["id"], payload.token)
+    # Verification consumes every verification token, so welcome is queued once.
+    if mailer := get_mailer():
+        background.add_task(mailer.send_welcome, account["email"])
     return {"ok": True}
 
 
@@ -245,8 +267,7 @@ def reset_password(payload: PasswordReset, request: Request, background: Backgro
     rate(db, "password-reset-attempt:" + ip(request), 15, 600)
     email = run(db.reset_password, payload.token, payload.password)
     if mailer := get_mailer():
-        background.add_task(mailer.send, email, "Your Variant password was changed",
-                            "Your Variant password was reset. If you didn't do this, contact your Variant administrator.")
+        background.add_task(mailer.send_password_changed, email)
     return {"ok": True}
 
 
@@ -305,7 +326,7 @@ def google_result(result, settings=None):
 
 
 @router.get(CALLBACK_PATH.removeprefix("/api/v2"), include_in_schema=False)
-def google_callback(request: Request, db=Depends(get_store)):
+def google_callback(request: Request, background: BackgroundTasks, db=Depends(get_store)):
     settings = google_settings()
     if not settings:
         return google_result("unavailable")
@@ -340,7 +361,7 @@ def google_callback(request: Request, db=Depends(get_store)):
         if linking:
             db.link_google_account(flow["user_id"], session_token, identity.subject)
             return google_result("linked", settings)
-        token = db.google_session(identity.subject, email, identity.name)
+        token, created = db.google_session(identity.subject, email, identity.name)
     except GoogleAccountConflict:
         return google_result("link-conflict" if linking else "existing", settings)
     except Exception as exc:
@@ -349,6 +370,8 @@ def google_callback(request: Request, db=Depends(get_store)):
         return google_result("unavailable", settings)
     response = google_result("signed-in", settings)
     set_session(request, response, token)
+    if created and (mailer := get_mailer()):
+        background.add_task(mailer.send_welcome, email)
     return response
 
 @router.post("/workspaces",status_code=201)
@@ -365,8 +388,19 @@ def members(ctx=Depends(owner),db=Depends(get_store)):
     return run(db.members,ctx["wid"])
 
 @router.post("/invites",status_code=201)
-def invite(payload:Invite,ctx=Depends(owner),db=Depends(get_store)):
-    return run(db.invite,ctx["wid"],ctx["uid"],payload.role)
+def invite(payload:Invite,background:BackgroundTasks,ctx=Depends(owner),account=Depends(user),db=Depends(get_store)):
+    # Manual bearer-code invitations still work without mail. A verified owner
+    # must explicitly supply a recipient to request outbound delivery.
+    if payload.email:
+        if not account["email_verified"]:
+            raise HTTPException(403, "Verify your email before sending invitations")
+        mailer = require_mailer()
+        rate(db, "invitation-email-owner:" + account["id"], 5, 3600)
+        rate(db, "invitation-email-recipient:" + payload.email, 3, 3600)
+    result = run(db.invite,ctx["wid"],ctx["uid"],payload.role)
+    if payload.email:
+        background.add_task(mailer.send_invitation, payload.email, result["role"], result["code"])
+    return result
 
 @router.delete("/members/{uid}")
 def remove(uid:str,ctx=Depends(owner),db=Depends(get_store)):
