@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from html import escape
 from urllib.parse import urlencode
 
+AUTHOR_PORTFOLIO = "https://arghyadevs.dev"
+
 
 @dataclass(frozen=True)
 class EmailContent:
@@ -83,7 +85,7 @@ def render_email(
 </td></tr>
 <tr><td class="content-padding" bgcolor="#111421" style="padding:24px 36px;border-top:1px solid #30334a;border-radius:0 0 18px 18px;">
 <p style="margin:0 0 8px;color:#e9e6ff;font-weight:bold;font-size:13px;">Measure what matters.</p>
-<p style="margin:0 0 5px;color:#aeb2c8;font-size:12px;line-height:1.6;">Variant &middot; Open-source A/B experimentation<br>Built by Arghyadip Pakhira</p>
+<p style="margin:0 0 5px;color:#aeb2c8;font-size:12px;line-height:1.6;">Variant &middot; Open-source A/B experimentation<br>Built by <a href="{AUTHOR_PORTFOLIO}" style="color:#c4b5fd;text-decoration:underline;">Arghyadip Pakhira</a></p>
 <p style="margin:0;font-size:12px;"><a href="{safe_brand}" style="color:#c4b5fd;text-decoration:underline;">Open Variant</a></p>
 </td></tr>
 </table>
@@ -93,7 +95,8 @@ def render_email(
     text_parts = ["variant. | Experimentation Lab", heading, *paragraphs]
     if code is not None:
         text_parts.append("Invitation code:\n" + code)
-    text_parts += [button + ":", url, note, "Variant · Open-source A/B experimentation\nBuilt by Arghyadip Pakhira"]
+    text_parts += [button + ":", url, note,
+                   f"Variant · Open-source A/B experimentation\nBuilt by Arghyadip Pakhira ({AUTHOR_PORTFOLIO})"]
     return EmailContent(subject, "\n\n".join(text_parts) + "\n", html)
 
 
