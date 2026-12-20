@@ -43,7 +43,8 @@ HTML = r'''<!doctype html>
 <div class="panel"><div class="panel-head"><div><h2>Experiment registry</h2><p>Review configurations and manage the experiment lifecycle.</p></div><input id="search" type="search" aria-label="Search experiments" placeholder="Search experiments…"></div><div class="table-wrap"><table><thead><tr><th>Experiment</th><th>Primary metric</th><th>Traffic to B</th><th>Status</th><th>Action</th></tr></thead><tbody id="experiment-table"></tbody></table></div></div>
 </section>
 <section id="data" class="view hidden">
-<div class="panel data-top"><div><h2>Collect experiment data</h2><p>Choose a running experiment. Assignment is deterministic and events are deduplicated.</p></div><div><label for="data-select">Experiment</label><select id="data-select"></select></div></div>
+<div class="panel data-top"><div><h2>Collect experiment data</h2><p>Choose a running experiment. Assignment is deterministic and events are deduplicated.</p>
+<p id="data-empty" class="hidden" role="status">No running experiments. Launch a draft or resume a paused experiment in <strong>Experiments</strong>.</p></div><div><label for="data-select">Experiment</label><select id="data-select"></select></div></div>
 <div class="two-col"><div class="panel padded"><h2>Assign a participant</h2><p>Use a pseudonymous user ID, not personal information.</p><form id="assign-form"><label for="assign-user">User ID</label><input id="assign-user" required maxlength="200" placeholder="user-001"><button class="btn primary">Assign user</button></form></div>
 <div class="panel padded"><h2>Record an event</h2><p>Record an event for an assigned participant.</p><form id="event-form"><label for="event-user">User ID</label><input id="event-user" required maxlength="200" placeholder="user-001"><label for="event-id">Event ID (unique)</label><input id="event-id" required maxlength="200" placeholder="event-001"><label for="event-type">Event type</label><input id="event-type" required maxlength="200" value="conversion"><label for="event-value">Value</label><input id="event-value" type="number" min="0" step="any" value="1" required><button class="btn primary">Record event</button></form></div></div>
 <div class="panel padded"><div class="panel-head plain"><div><h2>Import CSV batch</h2><p>Up to 500 rows per upload. Blank event ID and event type create assignment-only rows. Conflicts roll back the entire batch.</p></div><button id="csv-template" class="btn secondary">↓ CSV template</button></div><form id="import-form"><label for="csv-file">Choose CSV file (max 180 KB)</label><input id="csv-file" type="file" accept=".csv,text/csv" required><div id="file-preview" class="muted">No file selected</div><button class="btn primary">Import and assign</button></form></div>
@@ -515,7 +516,9 @@ function updateDataOptions(){
  const old=$("data-select").value;
  $("data-select").replaceChildren(...experiments.filter(x=>x.status==="running").map(x=>new Option(x.name,x.experiment_id)));
  if([...$("data-select").options].some(x=>x.value===old))$("data-select").value=old;
- $("data-select").disabled=!key||!$("data-select").options.length;
+ const hasRunning=$("data-select").options.length>0;
+ $("data-select").disabled=!key||!hasRunning;
+ $("data-empty").classList.toggle("hidden",!key||hasRunning);
 }
 function renderRegistry(){
  const query=$("search").value.toLowerCase(),rows=experiments.filter(x=>(x.name+" "+x.experiment_id).toLowerCase().includes(query));
