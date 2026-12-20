@@ -157,11 +157,12 @@ def test_reset_rotates_password_and_revokes_sessions_and_other_links(recovery):
 
 def test_expiry_and_per_address_throttling(recovery, monkeypatch):
     _, outbox = recovery
-    now = workspaces.now()
+    stamp = workspaces.now()
+    monkeypatch.setattr(workspaces, "now", lambda: stamp)
     with TestClient(app) as alex, TestClient(app) as guest:
         signup(alex)
         verification = link_token(outbox[-1], "verify")
-        monkeypatch.setattr(workspaces, "now", lambda: now + workspaces.ACCOUNT_TOKEN_TTL["verify"])
+        stamp += workspaces.ACCOUNT_TOKEN_TTL["verify"]
         assert post(alex, "/email/verify", token=verification).status_code == 400
         assert post(alex, "/email/resend").status_code == 202
         assert post(alex, "/email/verify", token=link_token(outbox[-1], "verify")).status_code == 200
@@ -170,7 +171,7 @@ def test_expiry_and_per_address_throttling(recovery, monkeypatch):
             assert post(guest, "/forgot-password", email=EMAIL).status_code == 202
         assert len(outbox) - sent == 5
         reset = link_token(outbox[-1], "reset")
-        monkeypatch.setattr(workspaces, "now", lambda: now + sum(workspaces.ACCOUNT_TOKEN_TTL.values()))
+        stamp += workspaces.ACCOUNT_TOKEN_TTL["reset"]
         assert post(guest, "/reset-password", token=reset, password=NEW_PASSWORD).status_code == 400
         assert login(guest).status_code == 200
 
