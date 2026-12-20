@@ -14,6 +14,33 @@ A full-stack, fixed-horizon experimentation platform: define an experiment, assi
 
 > The public demo is synthetic and read-only. Create an account for a private workspace; the legacy Phase 3 API remains isolated and requires its original key.
 
+## Quickstart
+
+Run Variant locally with Python 3.10 or later. The dashboard uses SQLite by default, so you can try a full experiment on your machine.
+
+```bash
+git clone https://github.com/Arghyadevs/Variant-AB-Testing.git
+cd Variant-AB-Testing
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn api.main:app --reload
+```
+
+1. Open [the local dashboard](http://127.0.0.1:8000/). Select **Sign in / Create account**, then **Create account** to set up a local workspace. Use a test address such as `you@example.test` and a password of at least 12 characters.
+2. Select **New experiment**. Enter a name such as `Quickstart` and the experiment ID `quickstart`. Keep the default variants, 50% treatment traffic, and `conversion` as the primary event. Select **Create draft**, then **Launch** for that experiment under **Experiments**.
+3. Save the sample below as `quickstart.csv`. Open **Data ingestion**, select **Quickstart**, choose the file under **Import CSV batch**, then select **Import and assign**. The row for `visitor-2` adds an assignment with no conversion.
+
+   ```csv
+   user_id,event_id,event_type,value
+   visitor-1,event-1,conversion,1
+   visitor-2,,,
+   ```
+
+4. In **Overview**, select **Quickstart**. The report should show two participants and one conversion. This small sample demonstrates the workflow. Run a properly sized experiment before drawing conclusions about lift.
+
+[API explorer](http://127.0.0.1:8000/docs) · [JavaScript SDK](#javascript-sdk-nodejs-18) · [Run the tests](#tests) · [MIT License](LICENSE)
+
 ## Animated pipeline overview
 
 ![Animated pipeline: experiment definition, sticky assignment, events, storage, metrics, inference and dashboard](docs/pipeline-flow.gif)
@@ -62,7 +89,7 @@ erDiagram
     VARIANT_AB_ASSIGNMENTS ||--o{ VARIANT_AB_EVENTS : receives
 ```
 
-### Quick start
+### Hosted dashboard and integration
 
 1. Open the live dashboard and select **Sign in / Create account**, then **Create account**.
 2. A personal workspace is created automatically. Create and launch an experiment.
@@ -302,23 +329,18 @@ A p-value is not the probability that a treatment is better. A significant resul
 * PostgreSQL-backed experiment, assignment and event storage, with transactional consistency and API-key protection
 * Phase 4–5: isolated workspaces, sessions, invitations, RBAC, audit, revocable ingestion keys and JavaScript SDK
 
-## Local run
+## Local development
 
-Python 3.10+:
+After completing the [quickstart](#quickstart), install the development dependencies and try the standalone synthetic example:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-dev.txt
-python -m pytest -q
+python -m pip install -r requirements-dev.txt
 python main.py
-uvicorn api.main:app --reload
 ```
 
-Open http://127.0.0.1:8000/ for the dashboard or /docs for the API. Without a database URL the local demo uses
-memory for the **legacy API**, while V2 uses `variant-local.sqlite3` by default; set `AB_TEST_SQLITE_PATH=./ab-testing.sqlite3` for a shared local SQLite file or
-`DATABASE_URL` for PostgreSQL. In deployed environments PostgreSQL is required:
-there is no in-memory fallback.
+Without a database URL, the **legacy API** uses in-memory storage and V2 uses `variant-local.sqlite3`.
+Set `AB_TEST_SQLITE_PATH=./ab-testing.sqlite3` to use a shared local SQLite file, or set `DATABASE_URL` to use PostgreSQL.
+Deployed environments require PostgreSQL.
 
 ## PostgreSQL deployment
 
