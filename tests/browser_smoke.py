@@ -72,6 +72,43 @@ def account_recovery(page, url):
     expect(page.locator("#status")).to_contain_text("Password reset")
 
 
+def google_signin_controls(page, url):
+    options = "**/api/v2/auth/options"
+    start = "**/api/v2/auth/google/start"
+    link = "**/api/v2/auth/google/link"
+    google = "https://accounts.google.com/o/oauth2/v2/auth"
+    page.route(options, lambda route: route.fulfill(json={"google_enabled": True}))
+    page.route(start, lambda route: route.fulfill(json={"authorization_url": google}))
+    page.route(link, lambda route: route.fulfill(status=400, json={"detail": "Current password is incorrect"}))
+    # Exercise browser navigation without sending a request to Google.
+    page.route(google, lambda route: route.fulfill(status=302, headers={"Location": url + "/#google=cancelled"}))
+
+    page.reload()
+    page.locator("#connect").click()
+    with page.expect_request(start) as request:
+        page.get_by_role("button", name="Sign in with Google", exact=True).click()
+    assert request.value.method == "POST"
+    assert request.value.headers["x-variant-request"] == "1"
+    expect(page.locator("#status")).to_contain_text("Google sign-in was cancelled")
+    expect(page).to_have_url(url + "/")
+
+    page.locator("#connect").click()
+    dialog = page.locator("#connect-dialog")
+    dialog.get_by_role("button", name="Create account").click()
+    dialog.get_by_label("Your name").fill("Test User")
+    dialog.get_by_label("Email address").fill("browser-user@example.test")
+    dialog.get_by_label("Password", exact=True).fill("test-local-password")
+    dialog.locator("#auth-submit").click()
+    page.get_by_role("button", name="Account & settings", exact=True).click()
+    form = page.locator("#google-link-form")
+    form.get_by_label("Current password to link Google").fill("test-wrong-password")
+    with page.expect_request(link) as request:
+        form.get_by_role("button", name="Link Google account").click()
+    assert request.value.post_data_json == {"password": "test-wrong-password"}
+    expect(page.locator("#status")).to_have_text("Current password is incorrect")
+    expect(form.get_by_label("Current password to link Google")).to_have_value("")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -109,6 +146,8 @@ def main():
                 print("1440px desktop: overview, registry, confidence, planner and footer PASS")
                 account_recovery(desktop, url)
                 print("Account recovery: reset request, link handling and password form PASS")
+                google_signin_controls(desktop, url)
+                print("Google sign-in: browser redirect, callback feedback and linking form PASS")
                 for width in (390, 320):
                     mobile = browser.new_page(viewport={"width":width,"height":844}, is_mobile=True, has_touch=True, reduced_motion="reduce")
                     mobile.on("pageerror", lambda error: errors.append(str(error)))

@@ -10,8 +10,9 @@ import logging
 import os
 from smtplib import SMTPException, SMTP_SSL
 from ssl import create_default_context
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
+from api.public_url import public_origin
 from database.workspaces import WorkspaceStore
 
 logger = logging.getLogger(__name__)
@@ -67,7 +68,7 @@ class AccountMailer:
 
 def get_mailer() -> AccountMailer | None:
     """Enable account email only with a valid, explicit public origin and sender."""
-    origin = os.getenv("VARIANT_PUBLIC_URL", "").strip()
+    origin = public_origin()
     host = os.getenv("VARIANT_SMTP_HOST", "").strip()
     sender = os.getenv("VARIANT_EMAIL_FROM", "").strip()
     api_key = os.getenv("VARIANT_RESEND_API_KEY", "").strip()
@@ -76,22 +77,12 @@ def get_mailer() -> AccountMailer | None:
     if not (origin and sender):
         return None
     try:
-        url = urlsplit(origin)
-        if url.port == 0:
-            return None
-        local = url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1", "::1"}
-        if (not url.hostname or (url.scheme != "https" and not local)
-                or url.username is not None or url.password is not None
-                or url.path not in {"", "/"} or url.query or url.fragment
-                or any(char.isspace() or char in "\\?#" for char in origin)):
-            return None
-        public_origin = f"{url.scheme}://{url.netloc}"
         from_address = Address(addr_spec=sender)
         if api_key:
-            return AccountMailer(public_origin, from_address, resend_api_key=api_key)
+            return AccountMailer(origin, from_address, resend_api_key=api_key)
         port = int(os.getenv("VARIANT_SMTP_PORT", "465"))
         if host and bool(username) == bool(password) and 0 < port <= 65535:
-            return AccountMailer(public_origin, from_address, host, port, username, password)
+            return AccountMailer(origin, from_address, host, port, username, password)
     except (HeaderParseError, ValueError):
         return None
     return None
