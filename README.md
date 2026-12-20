@@ -1,18 +1,87 @@
-<p align="center">
-  <img src="docs/variant-logo.png" alt="Variant 2.0 logo" width="120" height="120">
-</p>
+<div align="center">
 
-# Variant 2.0 | A/B Testing Platform
+<img src="docs/variant-logo.png" alt="Variant logo" width="100">
 
-A full-stack, fixed-horizon experimentation platform: define an experiment, assign participants, collect events, analyze results, and review evidence in a dashboard.
+# Variant 2.0
 
-**[Live dashboard](https://ab-testing-pipeline.vercel.app/)** · **[API documentation](https://ab-testing-pipeline.vercel.app/docs)** · **[Health endpoint](https://ab-testing-pipeline.vercel.app/health)**
+**Run experiments. Measure outcomes. Make decisions with confidence.**
 
-| Stack | Scope | Deployment |
-| :--- | :--- | :--- |
-| Python · FastAPI · HTML/CSS/JS | Phases 1–5 | Vercel + Neon PostgreSQL |
+An open-source A/B testing platform for developers and product teams.
+Plan experiments, assign participants, ingest conversion events, and analyze
+results in one workspace.
 
-> The public demo is synthetic and read-only. Create an account for a private workspace; the legacy Phase 3 API remains isolated and requires its original key.
+[![Tests](https://github.com/Arghyadevs/Variant-AB-Testing/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Arghyadevs/Variant-AB-Testing/actions/workflows/tests.yml)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![MIT License](https://img.shields.io/badge/License-MIT-8B5CF6)](LICENSE)
+
+**[Explore the live demo](https://variant-ab-testing.vercel.app/)** · [API reference](https://variant-ab-testing.vercel.app/docs) · [Storage health](https://variant-ab-testing.vercel.app/health) · [Download SDK](sdk/variant-sdk.mjs) · [Self-host](#self-host-with-docker-compose)
+
+</div>
+
+---
+
+## Product showcase
+
+[![Variant 2.0 experiment dashboard with conversion rates, participant counts, lift, significance and workspace navigation](docs/screenshots/dashboard.jpg)](https://variant-ab-testing.vercel.app/)
+
+*The redesigned dashboard, captured from the live read-only demo. [View the full-page dashboard with footer](docs/screenshots/overview.jpg).*
+
+> [!NOTE]
+> The public demo uses synthetic data and is read-only. The displayed lift and statistical results are examples, not real customer outcomes. Create an account to run experiments in a private workspace.
+
+<details>
+<summary><strong>Explore more screenshots: analytics, planner and SDK</strong></summary>
+
+### Statistical analysis & storage status
+
+![Conversion comparison, traffic allocation, confidence interval, performance table, developer links and PostgreSQL status in the footer](docs/screenshots/analytics.jpg)
+
+Review conversion rates, confidence intervals and allocation diagnostics in one view. The footer provides developer resources, project links and live storage status.
+
+### Sample size planner
+
+![Sample size planner with baseline conversion rate, detectable lift, confidence, power and treatment traffic inputs](docs/screenshots/planner.jpg)
+
+Estimate participant requirements before running a fixed-horizon experiment.
+
+### SDK & integrations
+
+![Server-side SDK setup instructions, code example, download link and workspace-scoped ingestion key panel](docs/screenshots/integrations.jpg)
+
+Connect a backend using the JavaScript SDK, copy integration examples, and manage scoped ingestion keys as a workspace owner.
+
+</details>
+
+*Screenshots captured on 20 December 2026. The responsive UI also supports compact mobile navigation, animated charts and reduced-motion preferences.*
+
+## What Variant offers
+
+| Capability | What you can do |
+|---|---|
+| Experiment management | Create drafts, configure traffic splits, and launch, pause, or complete tests. |
+| Reliable assignment and ingestion | Use deterministic sticky assignments, idempotent event tracking and transactional CSV imports. |
+| Statistical intelligence | Compare unique-user conversion rates, absolute/relative lift, two-sided z-tests, confidence intervals and sample ratio diagnostics. |
+| Experiment planning | Estimate sample sizes from baseline conversion, minimum detectable lift, statistical power and confidence. |
+| Developer integration | Use the server-side JavaScript SDK, FastAPI endpoints and revocable workspace-scoped ingestion keys. |
+| Private workspaces | Manage owner/editor/viewer permissions, invites, sessions and audit activity. |
+| Responsive dashboard | Explore a dark interface with data-driven charts, concise KPIs, mobile navigation and accessible controls. |
+
+**Technology:** Python 3.10+ · FastAPI · HTML/CSS/JavaScript · SQLite for local development · PostgreSQL (Neon) on Vercel · Docker Compose · Playwright / GitHub Actions
+
+## Documentation
+
+| Getting started | Technical reference |
+|---|---|
+| [Quickstart](#quickstart) | [Architecture](#system-architecture-original-phase-13-pipeline) |
+| [Dashboard workflow](#dashboard-workflow-variant-20) | [Statistical methodology](#statistical-methodology) |
+| [JavaScript SDK](#javascript-sdk-nodejs-18) | [V2 API](#v2-api) |
+| [Local development](#local-development) | [Self-host with Docker Compose](#self-host-with-docker-compose) |
+| [Deploy with PostgreSQL](#postgresql-deployment-on-vercel) | [Testing and verification](#tests) |
+| [Contributing](CONTRIBUTING.md) | [Security policy](SECURITY.md) |
+
+> Variant is a small-scale open-source beta using fixed-horizon inference. It is not an enterprise SLA or a sequential testing engine. The legacy Phase 3 API remains isolated and requires its original key.
 
 ## Quickstart
 
@@ -141,7 +210,7 @@ decisions and record validated conversions.
 ```js
 import { VariantClient } from "./variant-sdk.mjs";
 const variant = new VariantClient({
-  baseUrl: "https://ab-testing-pipeline.vercel.app",
+  baseUrl: "https://variant-ab-testing.vercel.app",
   apiKey: process.env.VARIANT_KEY
 });
 const { variant: group } = await variant.assign("checkout-v2", "visitor-42");
@@ -412,6 +481,11 @@ requirements.txt. Connect a Neon PostgreSQL store and set:
 * `AB_REQUIRE_POSTGRES=1` — fail closed if PostgreSQL is missing.
 * `AB_REQUIRE_API_KEY=1` — fail closed if API authorization is missing.
 
+Use an isolated PostgreSQL database and independent credentials for preview
+deployments; never run preview or test workloads against production data.
+Check [V2 schema health](https://variant-ab-testing.vercel.app/api/v2/health)
+and the dashboard's storage indicator after deploying.
+
 The app initializes separate V1 and V2 schemas with transactional,
 concurrency-safe DDL on the first database request. It uses short-lived
 connections for serverless invocations. PostgreSQL primary and foreign keys
@@ -460,11 +534,25 @@ account for clustering, attrition, sequential testing, or multiple comparisons.
 
 ### Tests
 
+GitHub Actions runs Python 3.10 and 3.12 tests, JavaScript SDK tests,
+Docker Compose/PostgreSQL persistence checks (including container recreation),
+and Chromium browser smoke tests on desktop (1440px) and mobile (390px and
+320px). The browser tests exercise navigation, sample-size planning, report
+controls, footer and responsive layout without using a production database.
+
 ```bash
 python -m pytest -q
 python -m unittest discover -s tests -p 'test_storage.py' -v
 python -m unittest discover -s tests -p 'test_v2.py' -v
 node sdk/test-sdk.mjs
+```
+
+Run the responsive browser suite locally:
+
+```bash
+python -m pip install -r requirements-dev.txt playwright
+python -m playwright install chromium
+python tests/browser_smoke.py
 ```
 
 The storage test runs against an isolated SQLite file by default. Set
@@ -483,3 +571,12 @@ treatments. Free hosting and database tiers have usage limits. No production SLA
 - [NIST Engineering Statistics Handbook: Chi-Square Goodness-of-Fit Test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35f.htm)
 - [Penn State STAT 509: Sample Size and Power](https://online.stat.psu.edu/stat509/Lesson08)
 
+---
+
+<div align="center">
+
+**Built by [Arghyadip Pakhira](https://github.com/Arghyadevs).**
+
+[Live demo](https://variant-ab-testing.vercel.app/) · [Report an issue](https://github.com/Arghyadevs/Variant-AB-Testing/issues) · [Contribute](CONTRIBUTING.md) · [MIT License](LICENSE)
+
+</div>
