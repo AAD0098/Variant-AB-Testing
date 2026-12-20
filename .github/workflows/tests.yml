@@ -43,3 +43,32 @@ jobs:
           node-version: '24'
       - name: Run SDK tests
         run: node sdk/test-sdk.mjs
+
+  compose:
+    name: Docker Compose / PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Build and start the stack
+        run: |
+          umask 077
+          printf 'VARIANT_POSTGRES_PASSWORD=%s\nAB_API_KEY=%s\n' \
+            "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+          docker compose up --build --wait --wait-timeout 120
+      - name: Create an experiment and import data
+        run: python3 tests/compose_smoke.py seed
+      - name: Recreate containers and verify the report persists
+        run: |
+          docker compose down
+          docker compose up --wait --wait-timeout 120
+          python3 tests/compose_smoke.py verify
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Remove the disposable test stack
+        if: always()
+        run: docker compose down --volumes

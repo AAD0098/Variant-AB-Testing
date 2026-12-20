@@ -1,0 +1,12 @@
+*
+!Dockerfile
+!LICENSE
+!requirements.txt
+!api/
+!api/*.py
+!database/
+!database/*.py
+!engine/
+!engine/*.py
+!sdk/
+!sdk/variant-sdk.mjs

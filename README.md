@@ -39,7 +39,7 @@ python -m uvicorn api.main:app --reload
 
 4. In **Overview**, select **Quickstart**. The report should show two participants and one conversion. This small sample demonstrates the workflow. Run a properly sized experiment before drawing conclusions about lift.
 
-[API explorer](http://127.0.0.1:8000/docs) · [JavaScript SDK](#javascript-sdk-nodejs-18) · [Run the tests](#tests) · [MIT License](LICENSE)
+[Self-host with PostgreSQL](#self-host-with-docker-compose) · [API explorer](http://127.0.0.1:8000/docs) · [JavaScript SDK](#javascript-sdk-nodejs-18) · [Run the tests](#tests) · [MIT License](LICENSE)
 
 ## Animated pipeline overview
 
@@ -342,7 +342,34 @@ Without a database URL, the **legacy API** uses in-memory storage and V2 uses `v
 Set `AB_TEST_SQLITE_PATH=./ab-testing.sqlite3` to use a shared local SQLite file, or set `DATABASE_URL` to use PostgreSQL.
 Deployed environments require PostgreSQL.
 
-## PostgreSQL deployment
+## Self-host with Docker Compose
+
+Install Docker with the Compose v2 plugin. From a fresh clone, run these commands in a shell with OpenSSL:
+
+```bash
+git clone https://github.com/Arghyadevs/Variant-AB-Testing.git
+cd Variant-AB-Testing
+
+# Create a private .env without overwriting an existing one.
+(
+  umask 077
+  set -C
+  printf 'VARIANT_POSTGRES_PASSWORD=%s\nAB_API_KEY=%s\n' \
+    "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+)
+
+docker compose up --build --wait
+```
+
+If you already have a `.env`, add a generated `VARIANT_POSTGRES_PASSWORD` and set a strong `AB_API_KEY` there. The key is for the legacy API. The dashboard uses workspace accounts.
+
+Open [the dashboard](http://127.0.0.1:8000/) and follow the [quickstart experiment steps](#quickstart) starting at account creation. The [health endpoint](http://127.0.0.1:8000/health) should report `"storage":"postgresql"`. Set `VARIANT_PORT` in `.env` if port 8000 is in use.
+
+`docker compose down` stops the stack and keeps your data. `docker compose up --wait` starts it again with the same PostgreSQL volume. Keep the same database password for an existing volume. To change it, rotate the PostgreSQL role password and update `.env` together. Back up the database before upgrades or maintenance. `docker compose down --volumes` deletes the database volume.
+
+The dashboard binds to loopback and PostgreSQL stays on the Compose network. For remote access, put a TLS reverse proxy on the host in front of the dashboard. Have it set the forwarded scheme and client address and configure `VARIANT_FORWARDED_ALLOW_IPS` with only your proxy's address as seen from the app container.
+
+## PostgreSQL deployment on Vercel
 
 Deploy the FastAPI framework on Vercel with the root `app.py` entrypoint and
 requirements.txt. Connect a Neon PostgreSQL store and set:
