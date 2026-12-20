@@ -2,9 +2,7 @@
 
 ## Good first issues
 
-- [#3 · Document the Windows PowerShell quickstart](https://github.com/Arghyadevs/Variant-AB-Testing/issues/3) — update the README with local setup commands for Windows.
-- [#4 · Test uneven traffic splits in the sample-size planner](https://github.com/Arghyadevs/Variant-AB-Testing/issues/4) — add focused Python tests for treatment allocation.
-- [#5 · Add a runnable Node.js SDK example](https://github.com/Arghyadevs/Variant-AB-Testing/issues/5) — show how to assign a participant and record a conversion locally.
+Browse the [open good first issues](https://github.com/Arghyadevs/Variant-AB-Testing/issues?q=is%3Aissue+state%3Aopen+label%3A%22good+first+issue%22) for starter tickets.
 
 Check the issue for its steps and acceptance criteria before starting.
 
