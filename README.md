@@ -224,8 +224,11 @@ await variant.track({
 ```
 
 Use a pseudonymous participant ID and a stable, unique event ID per experiment
-for retries. The SDK uses HTTPS, a ten-second request timeout and rejects
-redirects; callers handle network errors and retry with the same identifiers.
+for retries. The SDK uses HTTPS and rejects redirects. Both `assign()` and
+`track()` time out after 10 seconds by default. To change the timeout, pass
+`timeoutMs` to `new VariantClient`, for example `timeoutMs: 750` for 750 ms.
+Use an integer from 1 to 2147483647 milliseconds. The SDK does not retry
+automatically. If you retry a request, use the same identifiers.
 Public SDK endpoints accept only ingestion credentials, not admin privileges.
 
 ### V2 API
