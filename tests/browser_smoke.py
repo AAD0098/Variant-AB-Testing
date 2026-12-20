@@ -40,7 +40,11 @@ def check_google_branding(page):
     expect(logo).to_be_visible()
     expect(logo).to_have_attribute("alt", "")
     expect(logo).to_have_attribute("src", "/google-g.png")
-    assert logo.evaluate("image => image.complete && image.naturalWidth > 0")
+    # Wait for image decoding and the existing dialog entrance animation.
+    # Measuring mid-animation can report a temporarily scaled-down target.
+    logo.evaluate("image => image.decode()")
+    assert logo.evaluate("image => image.naturalWidth > 0")
+    button.evaluate("button => Promise.all(button.closest('dialog').getAnimations().map(animation => animation.finished))")
     assert button.bounding_box()["height"] >= 44
     assert button.evaluate("button => getComputedStyle(button).backgroundColor") == "rgb(255, 255, 255)"
     assert button.evaluate("button => button.scrollWidth <= button.clientWidth + 1")
