@@ -10,6 +10,16 @@ from api.import_csv import parse_csv
 from engine.planning import ratio_check, sample_size, enrich_report
 
 
+def test_csv_accepts_utf8_bom_and_windows_line_endings():
+    plain = "user_id,event_id,event_type,value\nu1,e1,conversion,2.5\nu2,,,\n"
+    windows = "\ufeff" + plain.replace("\n", "\r\n")
+
+    assert parse_csv(windows) == parse_csv(plain) == [
+        {"user_id": "u1", "event_id": "e1", "event_type": "conversion", "value": 2.5},
+        {"user_id": "u2", "event_id": "", "event_type": "", "value": 1.0},
+    ]
+
+
 class SampleSizeTests(unittest.TestCase):
     def test_quarter_treatment_allocation(self):
         plan = sample_size(baseline=0.10, mde=0.02, allocation=0.25)
