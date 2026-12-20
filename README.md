@@ -18,6 +18,8 @@ A full-stack, fixed-horizon experimentation platform: define an experiment, assi
 
 Run Variant locally with Python 3.10 or later. The dashboard uses SQLite by default, so you can try a full experiment on your machine.
 
+**Bash**
+
 ```bash
 git clone https://github.com/Arghyadevs/Variant-AB-Testing.git
 cd Variant-AB-Testing
@@ -26,6 +28,16 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m uvicorn api.main:app --reload
 ```
+
+**Windows PowerShell** — From the root of a fresh clone, use Python 3.10 or later. Calling the virtual environment's interpreter directly skips activation and leaves your execution policy unchanged.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn api.main:app --reload
+```
+
+With the server running, follow these steps on either platform.
 
 1. Open [the local dashboard](http://127.0.0.1:8000/). Select **Sign in / Create account**, then **Create account** to set up a local workspace. Use a test address such as `you@example.test` and a password of at least 12 characters.
 2. Select **New experiment**. Enter a name such as `Quickstart` and the experiment ID `quickstart`. Keep the default variants, 50% treatment traffic, and `conversion` as the primary event. Select **Create draft**, then **Launch** for that experiment under **Experiments**.
