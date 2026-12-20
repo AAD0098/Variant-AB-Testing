@@ -238,6 +238,8 @@ Public SDK endpoints accept only ingestion credentials, not admin privileges.
 | POST | /api/v2/auth/password | Session |
 | POST | /api/v2/auth/email/resend, /api/v2/auth/email/verify | Session |
 | POST | /api/v2/auth/forgot-password, /api/v2/auth/reset-password | Same-origin recovery |
+| GET | /api/v2/auth/options | Public sign-in availability |
+| POST | /api/v2/auth/google/start, /api/v2/auth/google/link | Same-origin sign-in / session and current password respectively |
 | POST | /api/v2/workspaces, /workspaces/join | Session |
 | GET/POST | /api/v2/experiments | Member / editor respectively |
 | POST | /api/v2/experiments/{id}/status/{status} | Editor |
@@ -293,6 +295,33 @@ stores only link token digests. Completing a reset invalidates outstanding
 reset links and signs that account out of all existing sessions.
 
 Do not send personal or sensitive information as event identifiers.
+
+### Sign in with Google
+
+Create a Google OAuth client with application type **Web application** and
+add your exact redirect URI. For example, use
+`https://variant.example.com/api/v2/auth/google/callback` with
+`VARIANT_PUBLIC_URL=https://variant.example.com`. Configure the consent screen
+and add test users if the Google OAuth app is in testing mode.
+
+Set `VARIANT_GOOGLE_CLIENT_ID` and `VARIANT_GOOGLE_CLIENT_SECRET` privately on
+Vercel and redeploy, or place them in the local `.env` for Docker Compose.
+Keep separate credentials and redirect URIs for different deployment origins.
+For development you can register a loopback HTTP callback such as
+`http://127.0.0.1:8000/api/v2/auth/google/callback`. Start sign-in from the
+same origin that you registered. Email/password sign-in works without Google
+configuration.
+
+- New Google users can select **Sign in with Google** to create a workspace.
+  Google-only accounts sign in through Google and recover access there.
+- Existing users sign in with their Variant password and open
+  **Account & settings → Link Google account**. They confirm their current
+  password and choose the Google account to link. This preserves their
+  Variant account, workspace memberships and password sign-in.
+- Variant uses Google’s stable account identifier and never links identities
+  just because the email addresses match. Requests use a one-time browser-bound
+  state, PKCE and an OpenID Connect nonce. Variant does not store Google access
+  or refresh tokens.
 
 ## System architecture (original Phase 1–3 pipeline)
 

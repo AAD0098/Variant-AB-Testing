@@ -63,7 +63,13 @@ HTML = r'''<!doctype html>
 <section id="settings" class="view hidden">
 <div class="two-col"><article class="panel padded"><h2>Account</h2><p id="account-email"></p><p id="email-verification-status" class="fine"></p>
 <form id="email-verification-form" class="hidden"><button class="btn">Send verification email</button></form>
-<form id="password-form"><label for="current-password">Current password</label><input type="password" autocomplete="current-password" id="current-password" required maxlength="256"><label for="new-password">New password (12+ characters)</label><input type="password" autocomplete="new-password" id="new-password" minlength="12" maxlength="256" required><button class="btn primary">Change password</button></form></article>
+<form id="password-form"><label for="current-password">Current password</label><input type="password" autocomplete="current-password" id="current-password" required maxlength="256"><label for="new-password">New password (12+ characters)</label><input type="password" autocomplete="new-password" id="new-password" minlength="12" maxlength="256" required><button class="btn primary">Change password</button></form>
+<p id="google-link-status" class="fine hidden"></p>
+<form id="google-link-form" class="hidden">
+<label for="google-link-password">Current password to link Google</label>
+<input type="password" autocomplete="current-password" id="google-link-password" maxlength="256" required>
+<button class="btn">Link Google account</button>
+</form></article>
 <article class="panel padded"><h2>Workspaces</h2><p>Create a separate workspace or join a team with an invitation.</p><form id="workspace-form"><label for="new-workspace-name">New workspace name</label><input id="new-workspace-name" maxlength="80" required placeholder="Product analytics"><button class="btn primary">Create workspace</button></form><form id="join-form"><label for="join-code">Invitation code</label><input id="join-code" autocomplete="off" required maxlength="150"><button class="btn secondary">Join workspace</button></form></article></div>
 <article class="panel padded"><h2>Platform administration</h2><div id="platform-locked"><p>Reserved for the deployment owner. Set a private <code>VARIANT_ADMIN_SETUP_TOKEN</code> in Vercel and redeploy before claiming the one-time platform role.</p><form id="admin-claim-form" class="compact-form"><div><label for="admin-code">Private setup code</label><input id="admin-code" type="password" autocomplete="off" required minlength="32" maxlength="150"></div><button class="btn secondary">Claim administrator</button></form></div><div id="platform-summary" class="hidden"></div></article>
 </section>
@@ -77,7 +83,7 @@ HTML = r'''<!doctype html>
 <div class="footer-bottom"><span>© 2026 <a href="https://github.com/Arghyadevs" target="_blank" rel="noopener">Arghyadip Pakhira</a></span><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a><span>Fixed-horizon analysis</span></div>
 </footer>
 </main></div></div>
-<dialog id="connect-dialog" class="auth-dialog"><div class="auth-brand"><img class="brandmark" src="/variant-logo.png" alt="" width="48" height="48"><span>variant<span class="branddot">.</span></span></div><form id="connect-form"><div class="dialog-head"><div><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle">Sign in to your private experimentation workspace.</p></div><button type="button" class="close" data-close="connect-dialog" aria-label="Close">×</button></div><div class="auth-tabs"><button type="button" id="auth-login" class="active">Sign in</button><button type="button" id="auth-signup">Create account</button></div><div id="auth-name-wrap" class="hidden"><label for="auth-name">Your name</label><input id="auth-name" autocomplete="name" maxlength="80"></div><label for="auth-email">Email address</label><input type="email" id="auth-email" autocomplete="email" maxlength="254" required placeholder="you@example.com"><label for="auth-password">Password</label><input type="password" id="auth-password" autocomplete="current-password" maxlength="256" required><p class="fine" id="auth-note">Your workspace is isolated from other users. Use a unique password.</p><button class="btn primary auth-submit" id="auth-submit">Sign in</button><button type="button" id="forgot-password" class="btn">Forgot password?</button><div id="connect-error" role="alert" class="error"></div></form></dialog>
+<dialog id="connect-dialog" class="auth-dialog"><div class="auth-brand"><img class="brandmark" src="/variant-logo.png" alt="" width="48" height="48"><span>variant<span class="branddot">.</span></span></div><form id="connect-form"><div class="dialog-head"><div><h2 id="auth-title">Welcome back</h2><p id="auth-subtitle">Sign in to your private experimentation workspace.</p></div><button type="button" class="close" data-close="connect-dialog" aria-label="Close">×</button></div><div class="auth-tabs"><button type="button" id="auth-login" class="active">Sign in</button><button type="button" id="auth-signup">Create account</button></div><div id="auth-name-wrap" class="hidden"><label for="auth-name">Your name</label><input id="auth-name" autocomplete="name" maxlength="80"></div><label for="auth-email">Email address</label><input type="email" id="auth-email" autocomplete="email" maxlength="254" required placeholder="you@example.com"><label for="auth-password">Password</label><input type="password" id="auth-password" autocomplete="current-password" maxlength="256" required><p class="fine" id="auth-note">Your workspace is isolated from other users. Use a unique password.</p><button class="btn primary auth-submit" id="auth-submit">Sign in</button><button type="button" id="forgot-password" class="btn">Forgot password?</button><button type="button" id="google-sign-in" class="btn hidden">Sign in with Google</button><div id="connect-error" role="alert" class="error"></div></form></dialog>
 <dialog id="forgot-dialog" class="auth-dialog" aria-labelledby="forgot-title">
 <form id="forgot-form">
 <div class="dialog-head"><div><h2 id="forgot-title">Forgot your password?</h2><p>Enter the email address for your Variant account.</p></div><button type="button" class="close" data-close="forgot-dialog" aria-label="Close">×</button></div>
@@ -442,7 +448,18 @@ const pval=v=>Number.isFinite(v)?(v<0.0001?"<0.0001":v.toFixed(4)):"—";
 const nice=s=>String(s??"").replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
 const demo={experiment_id:"DEMO",name:"Homepage CTA",description:"Synthetic example",control:"original",treatment:"new_cta",primary_metric:"conversion",status:"running",treatment_allocation:.5};
 let account=null,workspaces=[],role="",authMode="login",key="",experiments=[demo],selected="DEMO",report=null,view="overview",version=0;
-let accountEmailEnabled=false, reopenVerificationAfterLogin=false;
+let accountEmailEnabled=false, reopenVerificationAfterLogin=false, googleEnabled=false;
+const googleMessages={
+ "linked":"Google account linked. You can now sign in with Google.",
+ "signed-in":"Signed in with Google.",
+ "existing":"A Variant account already uses this email. Sign in with your password, then link Google in Account & settings.",
+ "link-conflict":"This Google account could not be linked. It may already be connected to another Variant account.",
+ "invalid":"Google sign-in could not be completed. Start again from Variant.",
+ "cancelled":"Google sign-in was cancelled.",
+ "unavailable":"Google sign-in is temporarily unavailable."
+};
+const googleResult=new URLSearchParams(location.hash.slice(1)).get("google");
+if(Object.hasOwn(googleMessages,googleResult))history.replaceState(null,"",location.pathname+location.search);
 function readAccountLink(){
  const params=new URLSearchParams(location.hash.slice(1));
  const purpose=params.get("account_action");
@@ -544,7 +561,7 @@ async function loadReport(){
  catch(err){if(token===version){$("overview-content").innerHTML='<div class="panel empty"><strong>Report unavailable</strong>'+e(err.message)+'</div>';notice(err.message,true)}}
  finally{if(token===version)$("overview-content").setAttribute("aria-busy","false")}
 }
-function clearPrivate(){clearSecrets();for(const id of ["key-table","member-table","audit-table","admin-counts","platform-summary"]){$(id).replaceChildren()}for(const id of ["current-password","new-password","admin-code","join-code"]){$(id).value=""}}
+function clearPrivate(){clearSecrets();for(const id of ["key-table","member-table","audit-table","admin-counts","platform-summary"]){$(id).replaceChildren()}for(const id of ["current-password","new-password","google-link-password","admin-code","join-code"]){$(id).value=""}}
 function clearSecrets(){for(const id of ["key-secret","invite-secret"]){$(id).classList.add("hidden")}for(const id of ["key-value","invite-value"]){$(id).textContent=""}}
 async function applyIdentity(wanted){
  const r=await api("/api/v2/me",{credential:""});account=r.user;workspaces=r.workspaces;accountEmailEnabled=r.account_email_enabled;
@@ -576,6 +593,22 @@ window.addEventListener("hashchange",()=>{
  const link=readAccountLink();
  if(link){accountLink=link;showAccountLink()}
 });
+async function beginGoogle(path,body){
+ const data=await api(path,{method:"POST",credential:"",body});
+ const destination=new URL(data.authorization_url);
+ if(destination.origin!=="https://accounts.google.com")throw Error("Google sign-in returned an unexpected destination.");
+ location.assign(destination.href);
+}
+function renderAccountSecurity(){
+ if(!account)return;
+ $("password-form").classList.toggle("hidden",!account.password_enabled);
+ $("email-verification-status").classList.toggle("hidden",!account.password_enabled);
+ $("email-verification-status").textContent=account.email_verified?"Email verified":accountEmailEnabled?"Verify your email to enable password reset.":"Email verification is unavailable on this installation.";
+ $("email-verification-form").classList.toggle("hidden",!account.password_enabled||account.email_verified||!accountEmailEnabled);
+ $("google-link-status").classList.toggle("hidden",!account.google_linked);
+ $("google-link-status").textContent=account.password_enabled?"Google account linked.":"You sign in with Google.";
+ $("google-link-form").classList.toggle("hidden",!googleEnabled||account.google_linked||!account.password_enabled);
+}
 function openCreate(){if(!key){openConnect();return}if(role==="viewer"){notice("Editor access required.",true);return}$("create-error").textContent="";$("create-dialog").showModal();}
 async function busy(form,fn,errorEl=null){const b=form.querySelector('button:not([type="button"])');if(b.disabled)return;b.disabled=true;try{await fn()}catch(err){if(errorEl)errorEl.textContent=err.message;else notice(err.message,true)}finally{b.disabled=false;if(!key&&["assign-form","event-form","import-form"].includes(form.id))b.disabled=true;}}
 function download(name,text,type="text/csv"){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -600,6 +633,14 @@ $("connect-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.cur
  await api("/api/v2/auth/"+authMode,{method:"POST",credential:"",body:payload});$("auth-password").value="";await applyIdentity();$("connect-dialog").close();navigate("overview");notice(authMode==="signup"&&accountEmailEnabled?"Check your inbox to verify your email and enable password reset.":"Your private workspace is ready.");
  if(reopenVerificationAfterLogin){reopenVerificationAfterLogin=false;showAccountLink()}
  },$("connect-error"))});
+$("google-sign-in").addEventListener("click",async ev=>{
+ const button=ev.currentTarget;
+ button.disabled=true;
+ $("connect-error").textContent="";
+ try{await beginGoogle("/api/v2/auth/google/start")}
+ catch(err){$("connect-error").textContent=err.message}
+ finally{button.disabled=false}
+});
 $("forgot-password").addEventListener("click",()=>{
  $("forgot-form").reset();
  $("forgot-email").value=$("auth-email").value;
@@ -684,12 +725,18 @@ async function loadAdmin(){if(role!=="owner")return;const scope=key;try{const ro
 $("invite-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{clearSecrets();const scope=key;const r=await api("/api/v2/invites",{method:"POST",body:{role:$("invite-role").value}});if(scope!==key||view!=="admin")return;$("invite-value").textContent=r.code;$("invite-secret").classList.remove("hidden");await loadAdmin()})});
 $("member-table").addEventListener("click",async ev=>{const b=ev.target.closest("[data-remove]");if(!b||!confirm("Remove this member from the workspace?"))return;try{await api("/api/v2/members/"+enc(b.dataset.remove),{method:"DELETE"});await loadAdmin();notice("Member removed.")}catch(err){notice(err.message,true)}});
 async function loadSettings(){if(!account)return;$("account-email").textContent=account.name+" · "+account.email;
- $("email-verification-status").textContent=account.email_verified?"Email verified":accountEmailEnabled?"Verify your email to enable password reset.":"Email verification is unavailable on this installation.";
- $("email-verification-form").classList.toggle("hidden",account.email_verified||!accountEmailEnabled);
- $("platform-locked").classList.toggle("hidden",!!account.platform_admin);$("platform-summary").classList.toggle("hidden",!account.platform_admin);$("platform-summary").replaceChildren();if(account.platform_admin){try{const r=await api("/api/v2/admin/summary");if(!account?.platform_admin||view!=="settings")return;$("platform-summary").innerHTML='<div class="kpis">'+Object.entries(r).map(([k,v])=>stat(nice(k),num(v),"All workspaces","◎")).join("")+'</div>'}catch(err){notice(err.message,true)}}}
+ renderAccountSecurity();$("platform-locked").classList.toggle("hidden",!!account.platform_admin);$("platform-summary").classList.toggle("hidden",!account.platform_admin);$("platform-summary").replaceChildren();if(account.platform_admin){try{const r=await api("/api/v2/admin/summary");if(!account?.platform_admin||view!=="settings")return;$("platform-summary").innerHTML='<div class="kpis">'+Object.entries(r).map(([k,v])=>stat(nice(k),num(v),"All workspaces","◎")).join("")+'</div>'}catch(err){notice(err.message,true)}}}
 $("workspace-switch").addEventListener("change",async()=>{try{const wanted=$("workspace-switch").value;clearPrivate();await applyIdentity(wanted);navigate("overview");notice("Workspace switched.")}catch(err){notice(err.message,true)}});
 $("workspace-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{const r=await api("/api/v2/workspaces",{method:"POST",body:{name:$("new-workspace-name").value}});ev.target.reset();await applyIdentity(r.id);navigate("overview");notice("Workspace created.")})});
 $("join-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{const r=await api("/api/v2/workspaces/join",{method:"POST",body:{code:$("join-code").value}});ev.target.reset();await applyIdentity(r.workspace_id);navigate("overview");notice("Workspace joined.")})});
+$("google-link-form").addEventListener("submit",ev=>{
+ ev.preventDefault();
+ busy(ev.currentTarget,async()=>{
+  const password=$("google-link-password").value;
+  $("google-link-password").value="";
+  await beginGoogle("/api/v2/auth/google/link",{password});
+ });
+});
 $("email-verification-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{
  await api("/api/v2/auth/email/resend",{method:"POST",credential:""});
  notice("Check your inbox for a verification link.");
@@ -697,8 +744,14 @@ $("email-verification-form").addEventListener("submit",ev=>{ev.preventDefault();
 $("password-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{await api("/api/v2/auth/password",{method:"POST",body:{current:$("current-password").value,new:$("new-password").value}});ev.target.reset();notice("Password updated. Other sessions signed out.")})});
 $("admin-claim-form").addEventListener("submit",ev=>{ev.preventDefault();busy(ev.currentTarget,async()=>{const code=$("admin-code").value;$("admin-code").value="";await api("/api/v2/admin/claim",{method:"POST",body:{code}});await applyIdentity(key);navigate("settings");notice("Platform administrator claimed.")})});
 mode();syncSelects();loadReport();health();
+api("/api/v2/auth/options",{credential:""}).then(options=>{
+ googleEnabled=options.google_enabled;
+ $("google-sign-in").classList.toggle("hidden",!googleEnabled);
+ if(view==="settings")renderAccountSecurity();
+}).catch(()=>{});
 (async()=>{
- try{await applyIdentity();navigate("overview")}catch{/* an anonymous visitor remains in demo mode */}
+ try{await applyIdentity();navigate(googleResult==="linked"?"settings":"overview")}catch{/* an anonymous visitor remains in demo mode */}
+ if(Object.hasOwn(googleMessages,googleResult))notice(googleMessages[googleResult],!["signed-in","linked"].includes(googleResult));
  if(accountLink)showAccountLink();
 })();
 

@@ -13,6 +13,9 @@ from engine.experiment import Experiment
 SESSION_TTL = 7 * 86400
 PASSWORD_ROUNDS = 600_000
 ACCOUNT_TOKEN_TTL = {"verify": 86400, "reset": 1800}
+GOOGLE_FLOW_TTL = 600
+NO_PASSWORD = "!"
+DUMMY_PASSWORD_HASH = "00" * 16 + ":" + "00" * 32
 ACCOUNT_SCHEMA = (
     """CREATE TABLE IF NOT EXISTS variant_users (
         id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
@@ -35,6 +38,13 @@ ACCOUNT_SCHEMA = (
         digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES variant_users(id),
         purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')), expires_at BIGINT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS variant_account_tokens_user ON variant_account_tokens(user_id,purpose)",
+    """CREATE TABLE IF NOT EXISTS variant_google_accounts (
+        subject TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE REFERENCES variant_users(id))""",
+    """CREATE TABLE IF NOT EXISTS variant_google_flows (
+        state_digest TEXT PRIMARY KEY, verifier_digest TEXT NOT NULL, nonce TEXT NOT NULL,
+        user_id TEXT REFERENCES variant_users(id), session_digest TEXT, expires_at BIGINT NOT NULL,
+        CHECK ((user_id IS NULL) = (session_digest IS NULL)))""",
+    "CREATE INDEX IF NOT EXISTS variant_google_flows_expiry ON variant_google_flows(expires_at)",
     """CREATE TABLE IF NOT EXISTS variant_keys (
         id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES variant_workspaces(id),
         name TEXT NOT NULL, digest TEXT UNIQUE NOT NULL, prefix TEXT NOT NULL,
@@ -69,6 +79,10 @@ def verify_password(password, encoded):
         return compare_digest(password_hash(password, bytes.fromhex(salt)), encoded)
     except (ValueError, TypeError):
         return False
+
+class GoogleAccountConflict(ValueError):
+    """A Variant account already owns this email address or Google identity."""
+
 
 class WorkspaceStore(SQLRepository):
     """Reuse transactional cohort algorithms with separate table names.
@@ -147,8 +161,8 @@ class WorkspaceStore(SQLRepository):
         with self._transaction() as c:
             row=self._execute(c,"SELECT id,password_hash FROM variant_users WHERE email=?",(email,)).fetchone()
         # Use an equivalent work factor for missing accounts.
-        candidate=row["password_hash"] if row else "00"*16+":"+"00"*32
-        if not verify_password(password,candidate) or not row:
+        candidate = row["password_hash"] if row and row["password_hash"] != NO_PASSWORD else DUMMY_PASSWORD_HASH
+        if not verify_password(password, candidate) or not row or row["password_hash"] == NO_PASSWORD:
             return None
         with self._transaction(write=True) as c:
             current = self._lock_user(c, row["id"])
@@ -174,12 +188,19 @@ class WorkspaceStore(SQLRepository):
         if not token or len(token)>128:
             return None
         with self._transaction() as c:
-            row=self._execute(c,"""SELECT u.id,u.email,u.name,u.platform_admin,(v.user_id IS NOT NULL) AS email_verified
+            row=self._execute(c,"""SELECT u.id,u.email,u.name,u.platform_admin,(v.user_id IS NOT NULL) AS email_verified,
+                (g.user_id IS NOT NULL) AS google_linked, (u.password_hash<>?) AS password_enabled
                 FROM variant_sessions s JOIN variant_users u ON u.id=s.user_id
                 LEFT JOIN variant_verified_emails v ON v.user_id=u.id
-                WHERE s.digest=? AND s.expires_at>?""",(digest(token),now())).fetchone()
+                LEFT JOIN variant_google_accounts g ON g.user_id=u.id
+                WHERE s.digest=? AND s.expires_at>?""",(NO_PASSWORD,digest(token),now())).fetchone()
             # SQLite represents SQL booleans as integers.
-            return {**dict(row), "email_verified": bool(row["email_verified"])} if row else None
+            if row:
+                account = dict(row)
+                for key in ("email_verified", "google_linked", "password_enabled"):
+                    account[key] = bool(account[key])
+                return account
+            return None
 
     def logout(self,token):
         self.initialize()
@@ -204,6 +225,65 @@ class WorkspaceStore(SQLRepository):
         lock = " FOR UPDATE" if self.database_url else ""
         return self._execute(conn, "SELECT email,password_hash FROM variant_users WHERE id=?" + lock, (uid,)).fetchone()
 
+    def confirm_password(self, uid, password):
+        with self._transaction() as conn:
+            row = self._execute(conn, "SELECT password_hash FROM variant_users WHERE id=?", (uid,)).fetchone()
+        if not row or row["password_hash"] == NO_PASSWORD or not verify_password(password, row["password_hash"]):
+            raise ValueError("Current password is incorrect")
+
+    def start_google_flow(self, state, verifier, nonce, uid=None, session_token=None):
+        stamp = now()
+        with self._transaction(write=True) as conn:
+            self._execute(conn, "DELETE FROM variant_google_flows WHERE expires_at<=?", (stamp,))
+            self._execute(conn, "INSERT INTO variant_google_flows VALUES (?,?,?,?,?,?)",
+                          (digest(state), digest(verifier), nonce, uid, digest(session_token) if session_token else None,
+                           stamp + GOOGLE_FLOW_TTL))
+
+    def consume_google_flow(self, state, verifier):
+        with self._transaction(write=True) as conn:
+            row = self._execute(conn, """DELETE FROM variant_google_flows
+                WHERE state_digest=? AND verifier_digest=? AND expires_at>?
+                RETURNING nonce,user_id,session_digest""", (digest(state), digest(verifier), now())).fetchone()
+            return dict(row) if row else None
+
+    def _google_user(self, conn, subject):
+        row = self._execute(conn, "SELECT user_id FROM variant_google_accounts WHERE subject=?", (subject,)).fetchone()
+        return row["user_id"] if row else None
+
+    def google_session(self, subject, email, name):
+        with self._transaction(write=True) as conn:
+            uid = self._google_user(conn, subject)
+            if not uid:
+                new_uid = uuid4().hex
+                created = self._execute(conn, """INSERT INTO variant_users(id,email,name,password_hash,created_at)
+                    VALUES (?,?,?,?,?) ON CONFLICT(email) DO NOTHING""", (new_uid, email, name, NO_PASSWORD, now()))
+                if created.rowcount == 1:
+                    linked = self._execute(conn, "INSERT INTO variant_google_accounts VALUES (?,?) ON CONFLICT DO NOTHING",
+                                           (subject, new_uid))
+                    if linked.rowcount != 1:
+                        raise GoogleAccountConflict
+                    self._new_workspace(conn, new_uid, name + "'s workspace")
+                    return self._insert_session(conn, new_uid)
+                # A concurrent Google signup may have just created this exact identity.
+                uid = self._google_user(conn, subject)
+                if not uid:
+                    raise GoogleAccountConflict
+            self._lock_user(conn, uid)
+            return self._insert_session(conn, uid)
+
+    def link_google_account(self, uid, session_token, subject):
+        with self._transaction(write=True) as conn:
+            self._lock_user(conn, uid)
+            lock = " FOR UPDATE" if self.database_url else ""
+            session = self._execute(conn, """SELECT 1 FROM variant_sessions
+                WHERE digest=? AND user_id=? AND expires_at>?""" + lock, (digest(session_token), uid, now())).fetchone()
+            if not session:
+                raise GoogleAccountConflict
+            linked = self._execute(conn, "INSERT INTO variant_google_accounts VALUES (?,?) ON CONFLICT DO NOTHING",
+                                   (subject, uid))
+            if linked.rowcount != 1 and self._google_user(conn, subject) != uid:
+                raise GoogleAccountConflict
+
     def _revoke_password_credentials(self, conn, uid):
         self._execute(conn, "DELETE FROM variant_sessions WHERE user_id=?", (uid,))
         self._execute(conn, "DELETE FROM variant_account_tokens WHERE user_id=? AND purpose='reset'", (uid,))
@@ -212,8 +292,8 @@ class WorkspaceStore(SQLRepository):
         token = token_urlsafe(32)
         with self._transaction(write=True) as conn:
             lock = " FOR UPDATE" if self.database_url else ""
-            user = self._execute(conn, "SELECT id FROM variant_users WHERE email=?" + lock, (email,)).fetchone()
-            if not user:
+            user = self._execute(conn, "SELECT id,password_hash FROM variant_users WHERE email=?" + lock, (email,)).fetchone()
+            if not user or user["password_hash"] == NO_PASSWORD:
                 return None
             uid = user["id"]
             verified = self._execute(conn, "SELECT 1 FROM variant_verified_emails WHERE user_id=?", (uid,)).fetchone()
