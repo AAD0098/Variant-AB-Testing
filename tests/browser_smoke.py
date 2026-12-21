@@ -100,8 +100,9 @@ def registry_workspace_updates(page, url):
     # Use the signed-in smoke account and the same disposable SQLite server.
     api = url + "/api/v2"
     headers = {"X-Variant-Request": "1"}
-    expect(page.request.post(api + "/workspaces", headers=headers,
-                             data={"name": "Registry checks"})).to_be_ok()
+    workspace = page.request.post(api + "/workspaces", headers=headers, data={"name": "Registry checks"})
+    expect(workspace).to_be_ok()
+    other_workspace = workspace.json()["id"]
     page.reload()
     switch = page.get_by_role("combobox", name="Switch workspace")
     expect(switch.locator("option")).to_have_count(2)
@@ -122,11 +123,33 @@ def registry_workspace_updates(page, url):
     expect_registry_count(page, 2)
     page.get_by_label("Filter experiments by status").select_option("running")
     expect_registry_count(page, 1)
-    switch.press("ArrowDown")
+    other_headers = {**headers, "X-Workspace-ID": other_workspace}
+    expect(page.request.post(api + "/experiments", headers=other_headers, data={
+        "experiment_id": "checkout-other", "name": "Checkout in second workspace",
+        "control": "A", "treatment": "B",
+    })).to_be_ok()
+    expect(page.request.post(api + "/experiments/checkout-other/status/running",
+                             headers=other_headers)).to_be_ok()
+
+    # Hold the destination list so the live region is checked before it arrives.
+    pending_lists = []
+    endpoint = "**/api/v2/experiments"
+    page.route(endpoint, pending_lists.append)
+    with page.expect_request(endpoint):
+        switch.press("ArrowDown")
+    expect(page.locator("#registry-count")).to_have_text("Loading experiments…")
+    expect(page.locator("#experiment-table [data-report]")).to_have_count(0)
+    expect(page.get_by_text("No matching experiments.", exact=True)).not_to_be_visible()
+    assert len(pending_lists) == 1
+    assert pending_lists[0].request.headers["x-workspace-id"] == other_workspace
+    pending_lists[0].fulfill(response=pending_lists[0].fetch())
+    page.unroute(endpoint)
+
     expect(page.locator("#status")).to_have_text("Workspace switched.")
     expect(switch).to_be_focused()
     page.get_by_role("button", name="Experiments", exact=True).click()
-    expect_registry_count(page, 0)
+    expect_registry_count(page, 1)
+    expect(page.locator("#experiment-table").get_by_text("Checkout in second workspace", exact=True)).to_be_visible()
 
 
 def account_recovery(page, url):
