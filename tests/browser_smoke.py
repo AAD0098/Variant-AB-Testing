@@ -254,6 +254,117 @@ def invitation_controls(page, url):
     assert request.value.post_data_json == {"role": "editor"}
 
 
+def ingestion_controls(page, url):
+    # Membership and experiment responses are synthetic; no ingestion is stored.
+    submit_labels = ("Assign user", "Record event", "Import and assign")
+    buttons = [page.get_by_role("button", name=label, exact=True) for label in submit_labels]
+    data_nav = page.get_by_role("button", name="Data ingestion", exact=True)
+    selector = page.get_by_label("Experiment", exact=True)
+    empty = page.locator("#data-empty")
+
+    def check_buttons(enabled):
+        for button in buttons:
+            if enabled:
+                expect(button).to_be_enabled()
+            else:
+                expect(button).to_be_disabled()
+        expect(page.get_by_role("button", name="CSV template")).to_be_enabled()
+
+    page.goto(url)
+    data_nav.click()
+    check_buttons(False)
+
+    workspaces = [
+        {"id": "owner", "name": "Owner workspace", "role": "owner"},
+        {"id": "editor", "name": "Editor workspace", "role": "editor"},
+        {"id": "viewer", "name": "Viewer workspace", "role": "viewer"},
+    ]
+    owner_experiment = {
+        "experiment_id": "sample", "name": "Sample experiment", "status": "draft",
+        "control": "original", "treatment": "new_cta", "primary_metric": "conversion",
+        "treatment_allocation": 0.5,
+    }
+    rows = {
+        "owner": [owner_experiment],
+        "editor": [dict(owner_experiment, status="running")],
+        "viewer": [dict(owner_experiment, status="running")],
+    }
+    page.route("**/api/v2/me", lambda route: route.fulfill(json={
+        "user": {"name": "Test user"}, "workspaces": workspaces, "account_email_enabled": False,
+    }))
+    page.route("**/api/v2/experiments", lambda route: route.fulfill(
+        json=rows[route.request.headers["x-workspace-id"]],
+    ))
+    page.route("**/api/v2/experiments/*/report?*", lambda route: route.fulfill(
+        response=route.fetch(url=url + "/demo"),
+    ))
+
+    def transition(route):
+        owner_experiment["status"] = route.request.url.rsplit("/", 1)[-1]
+        route.fulfill(json=owner_experiment)
+
+    page.route("**/api/v2/experiments/sample/status/*", transition)
+    page.reload()
+    expect(page.locator("#workspace-label")).to_have_text("Owner workspace")
+    data_nav.click()
+    expect(empty).to_be_visible()
+    expect(selector).to_be_disabled()
+    check_buttons(False)
+
+    registry = page.get_by_role("button", name="Experiments", exact=True)
+    registry.click()
+    page.get_by_role("button", name="Launch", exact=True).click()
+    expect(page.locator("#status")).to_have_text("Experiment is now running.")
+    data_nav.click()
+    expect(empty).not_to_be_visible()
+    expect(selector).to_be_enabled()
+    check_buttons(True)
+
+    pending_assignments = []
+    assignment = "**/api/v2/experiments/sample/assign/test-participant"
+    page.route(assignment, pending_assignments.append)
+    page.locator("#assign-user").fill("test-participant")
+    with page.expect_request(assignment):
+        buttons[0].click()
+    expect(buttons[0]).to_be_disabled()
+    page.locator("#refresh").click()
+    expect(page.locator("#status")).to_have_text("Workspace refreshed.")
+    expect(buttons[0]).to_be_disabled()
+    expect(buttons[1]).to_be_enabled()
+
+    registry.click()
+    page.get_by_role("button", name="Pause", exact=True).click()
+    expect(page.locator("#status")).to_have_text("Experiment is now paused.")
+    data_nav.click()
+    assert len(pending_assignments) == 1
+    pending_assignments[0].fulfill(json={"user_id": "test-participant", "variant": "original"})
+    expect(page.locator("#status")).to_have_text("Participant assigned to original.")
+    expect(empty).to_be_visible()
+    expect(selector).to_be_disabled()
+    check_buttons(False)
+
+    switcher = page.locator("#workspace-switch")
+    switcher.select_option("viewer")
+    expect(page.locator("#status")).to_have_text("Workspace switched.")
+    data_nav.click()
+    expect(selector).to_be_enabled()
+    expect(page.locator("#assign-user")).to_be_disabled()
+    check_buttons(False)
+
+    switcher.select_option("editor")
+    expect(page.locator("#status")).to_have_text("Workspace switched.")
+    data_nav.click()
+    expect(selector).to_be_enabled()
+    expect(page.locator("#assign-user")).to_be_enabled()
+    check_buttons(True)
+
+    rows["editor"] = []
+    page.locator("#refresh").click()
+    expect(empty).to_be_visible()
+    expect(selector).to_be_disabled()
+    check_buttons(False)
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -321,6 +432,10 @@ def main():
                     expect(mobile.locator("#mobile-menu")).to_have_attribute("aria-expanded", "false")
                     print(f"{width}px mobile: navigation, chart, planner, footer, auth dialog and overflow PASS")
                     mobile.close()
+                ingestion = browser.new_page(viewport={"width":1440,"height":1000}, reduced_motion="reduce")
+                ingestion.on("pageerror", lambda error: errors.append(str(error)))
+                ingestion_controls(ingestion, url)
+                print("Ingestion controls: empty, running, paused, viewer and pending refresh PASS")
                 assert not errors, errors
                 browser.close()
         finally:
