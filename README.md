@@ -338,9 +338,7 @@ Do not send personal or sensitive information as event identifiers.
 ### Sign in with Google
 
 Create a Google OAuth client with application type **Web application** and
-add your exact redirect URI. For example, use
-`https://variant.example.com/api/v2/auth/google/callback` with
-`VARIANT_PUBLIC_URL=https://variant.example.com`. Configure the consent screen
+add your exact redirect URI as shown below. Configure the consent screen
 and add test users if the Google OAuth app is in testing mode.
 
 Set `VARIANT_GOOGLE_CLIENT_ID` and `VARIANT_GOOGLE_CLIENT_SECRET` privately on
@@ -361,6 +359,35 @@ configuration.
   just because the email addresses match. Requests use a one-time browser-bound
   state, PKCE and an OpenID Connect nonce. Variant does not store Google access
   or refresh tokens.
+
+#### Troubleshoot sign-in on a custom domain
+
+For a dashboard at `https://variant.example.com`, check these two settings:
+
+| Where | Value |
+| --- | --- |
+| Vercel project → Settings → Environment Variables → Production → `VARIANT_PUBLIC_URL` | `https://variant.example.com` (origin only) |
+| Google OAuth web client → Authorized redirect URIs | `https://variant.example.com/api/v2/auth/google/callback` |
+
+Set `VARIANT_GOOGLE_CLIENT_ID` and `VARIANT_GOOGLE_CLIENT_SECRET` for the same
+client in Production. Redeploy Production after changing any of the three
+variables.
+
+Open `https://variant.example.com/api/v2/auth/options` in your browser
+(`GET /api/v2/auth/options`). A response of `{"google_enabled": true}` means
+Variant accepted the origin and found both client settings. To verify Google
+accepts them, complete a sign-in from the custom domain.
+
+- **Button missing** — If the request returns `false` for `google_enabled`,
+  check for missing or blank client settings and a public URL with a path
+  such as `/dashboard`. If the request fails, check that the domain serves
+  the deployed API.
+- **“Start Google sign-in from the configured dashboard URL”** — Compare the
+  browser's scheme, host and port with `VARIANT_PUBLIC_URL`. Open the custom
+  domain directly if you still have the old hosting URL bookmarked.
+- **Google reports `redirect_uri_mismatch`** — Find the web client matching
+  the deployed client ID. Check its full callback against the table, including
+  the scheme, host and path, with no trailing slash.
 
 ## System architecture (original Phase 1–3 pipeline)
 
