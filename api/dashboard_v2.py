@@ -46,7 +46,7 @@ HTML = r'''<!doctype html>
 <option value="">All statuses</option><option value="draft">Draft</option>
 <option value="running">Running</option><option value="paused">Paused</option>
 <option value="completed">Completed</option>
-</select></div></div><div class="table-wrap"><table><thead><tr><th>Experiment</th><th>Primary metric</th><th>Traffic to B</th><th>Status</th><th>Action</th></tr></thead><tbody id="experiment-table"></tbody></table></div></div>
+</select><span id="registry-count" class="muted" role="status" aria-live="polite"></span></div></div><div class="table-wrap"><table><thead><tr><th>Experiment</th><th>Primary metric</th><th>Traffic to B</th><th>Status</th><th>Action</th></tr></thead><tbody id="experiment-table"></tbody></table></div></div>
 </section>
 <section id="data" class="view hidden">
 <div class="panel data-top"><div><h2>Collect experiment data</h2><p>Choose a running experiment. Assignment is deterministic and events are deduplicated.</p>
@@ -245,6 +245,7 @@ textarea { min-height: 84px; resize: vertical; }
 .registry-filters { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; }
 .registry-filters input { flex: 1 1 200px; }
 .registry-filters select { flex: 1 1 140px; }
+#registry-count { flex-basis: 100%; }
 .chart-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .legend { display: flex; gap: 13px; flex-wrap: wrap; font-size: 11px; white-space: nowrap; color: var(--muted); margin-top: 3px; }
 .legend i,.allocation-labels i { display:inline-block; width:8px;height:8px;border-radius:2px;margin-right:5px; }
@@ -533,6 +534,8 @@ function renderRegistry(){
  const rows=experiments.filter(x=>
   (!status||x.status===status)&&(x.name+" "+x.experiment_id).toLowerCase().includes(query)
  );
+ const count=$("registry-count"),summary=rows.length+" matching experiment"+(rows.length===1?"":"s");
+ if(count.textContent!==summary)count.textContent=summary;
  $("experiment-table").innerHTML=rows.length?rows.map(x=>{
   const buttons=key&&role!=="viewer"?({draft:["running"],running:["paused","completed"],paused:["running","completed"],completed:[]}[x.status]??[]).map(s=>'<button class="btn secondary" data-transition="'+e(s)+'" data-id="'+e(x.experiment_id)+'">'+({running:x.status==="paused"?"Resume":"Launch",paused:"Pause",completed:"Complete"}[s])+'</button>').join(""):"";
   return '<tr><td><strong>'+e(x.name)+'</strong><small>'+e(x.experiment_id)+'</small></td><td>'+e(x.primary_metric)+'</td><td>'+pct(x.treatment_allocation)+'</td><td><span class="state '+e(x.status)+'">'+e(nice(x.status))+'</span></td><td><div class="row-actions"><button class="btn secondary" data-report="'+e(x.experiment_id)+'">Report</button>'+buttons+'</div></td></tr>'
