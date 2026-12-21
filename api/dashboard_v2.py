@@ -51,9 +51,9 @@ HTML = r'''<!doctype html>
 <section id="data" class="view hidden">
 <div class="panel data-top"><div><h2>Collect experiment data</h2><p>Choose a running experiment. Assignment is deterministic and events are deduplicated.</p>
 <p id="data-empty" class="hidden" role="status">No running experiments. Launch a draft or resume a paused experiment in <strong>Experiments</strong>.</p></div><div><label for="data-select">Experiment</label><select id="data-select"></select></div></div>
-<div class="two-col"><div class="panel padded"><h2>Assign a participant</h2><p>Use a pseudonymous user ID, not personal information.</p><form id="assign-form"><label for="assign-user">User ID</label><input id="assign-user" required maxlength="200" placeholder="user-001"><button class="btn primary">Assign user</button></form></div>
-<div class="panel padded"><h2>Record an event</h2><p>Record an event for an assigned participant.</p><form id="event-form"><label for="event-user">User ID</label><input id="event-user" required maxlength="200" placeholder="user-001"><label for="event-id">Event ID (unique)</label><input id="event-id" required maxlength="200" placeholder="event-001"><label for="event-type">Event type</label><input id="event-type" required maxlength="200" value="conversion"><label for="event-value">Value</label><input id="event-value" type="number" min="0" step="any" value="1" required><button class="btn primary">Record event</button></form></div></div>
-<div class="panel padded"><div class="panel-head plain"><div><h2>Import CSV batch</h2><p>Up to 500 rows per upload. Blank event ID and event type create assignment-only rows. Conflicts roll back the entire batch.</p></div><button id="csv-template" class="btn secondary">↓ CSV template</button></div><form id="import-form"><label for="csv-file">Choose CSV file (max 180 KB)</label><input id="csv-file" type="file" accept=".csv,text/csv" required><div id="file-preview" class="muted">No file selected</div><button class="btn primary">Import and assign</button></form></div>
+<div class="two-col"><div class="panel padded"><h2>Assign a participant</h2><p>Use a pseudonymous user ID, not personal information.</p><form id="assign-form"><label for="assign-user">User ID</label><input id="assign-user" required maxlength="200" placeholder="user-001"><button class="btn primary" disabled>Assign user</button></form></div>
+<div class="panel padded"><h2>Record an event</h2><p>Record an event for an assigned participant.</p><form id="event-form"><label for="event-user">User ID</label><input id="event-user" required maxlength="200" placeholder="user-001"><label for="event-id">Event ID (unique)</label><input id="event-id" required maxlength="200" placeholder="event-001"><label for="event-type">Event type</label><input id="event-type" required maxlength="200" value="conversion"><label for="event-value">Value</label><input id="event-value" type="number" min="0" step="any" value="1" required><button class="btn primary" disabled>Record event</button></form></div></div>
+<div class="panel padded"><div class="panel-head plain"><div><h2>Import CSV batch</h2><p>Up to 500 rows per upload. Blank event ID and event type create assignment-only rows. Conflicts roll back the entire batch.</p></div><button id="csv-template" class="btn secondary">↓ CSV template</button></div><form id="import-form"><label for="csv-file">Choose CSV file (max 180 KB)</label><input id="csv-file" type="file" accept=".csv,text/csv" required><div id="file-preview" class="muted">No file selected</div><button class="btn primary" disabled>Import and assign</button></form></div>
 </section>
 <section id="planner" class="view hidden"><div class="two-col planner-grid"><div class="panel padded"><h2>Plan your experiment</h2><p>Estimate the minimum sample for a fixed-horizon, two-sided conversion test.</p><form id="planner-form"><label for="base-rate">Baseline conversion rate (%)</label><input id="base-rate" type="number" min=".01" max="99.99" step=".01" value="10" required><label for="mde">Minimum detectable absolute lift (percentage points)</label><input id="mde" type="number" min=".01" max="99" step=".01" value="2" required><div class="form-row"><div><label for="plan-confidence">Confidence</label><select id="plan-confidence"><option value=".05">95%</option><option value=".01">99%</option><option value=".1">90%</option></select></div><div><label for="power">Statistical power</label><select id="power"><option value=".8">80%</option><option value=".9">90%</option><option value=".95">95%</option></select></div></div><label for="allocation">Treatment traffic (%)</label><input id="allocation" type="number" value="50" min="5" max="95" required><button class="btn primary">Calculate sample size</button></form></div>
 <div class="panel padded"><h2>Required sample</h2><p>Approximation based on your planning inputs.</p><div id="planner-result" class="planner-result"><div class="empty">Set your inputs and calculate.</div></div></div></div></section>
@@ -462,6 +462,7 @@ const nice=s=>String(s??"").replaceAll("_"," ").replace(/^./,c=>c.toUpperCase())
 const demo={experiment_id:"DEMO",name:"Homepage CTA",description:"Synthetic example",control:"original",treatment:"new_cta",primary_metric:"conversion",status:"running",treatment_allocation:.5};
 let account=null,workspaces=[],role="",authMode="login",key="",experiments=[demo],selected="DEMO",report=null,view="overview",version=0;
 let accountEmailEnabled=false, reopenVerificationAfterLogin=false, googleEnabled=false;
+const dataForms=["assign-form","event-form","import-form"], pendingDataForms=new Set();
 const googleMessages={
  "linked":"Google account linked. You can now sign in with Google.",
  "signed-in":"Signed in with Google.",
@@ -497,7 +498,7 @@ function mode(){
  $("banner").classList.toggle("live",live);$("banner").querySelector("strong").textContent=live?"Connected to your private workspace":"Explore with sample data";
  $("banner-copy").textContent=live?(editable?" Changes are saved to your configured database.":" You have read-only access to this workspace."):" This read-only demo uses synthetic experiment results. Create an account to manage your own tests.";
  $("banner-connect").classList.toggle("hidden",live);
- for(const form of ["assign-form","event-form","import-form"]){for(const control of $(form).querySelectorAll("input,button"))control.disabled=!editable;}
+ for(const form of dataForms){for(const input of $(form).querySelectorAll("input"))input.disabled=!editable;}
  $("new-experiment").disabled=live&&!editable; $("admin-nav").classList.toggle("hidden",!live||role!=="owner");$("settings-nav").classList.toggle("hidden",!live);
  $("workspace-switch").classList.toggle("hidden",!live);$("workspace-label").textContent=workspaces.find(w=>w.id===key)?.name??"Demo workspace";$("workspace-role").textContent=live?nice(role):"Read-only preview";$("profile-name").textContent=account?.name??"Guest explorer";$("profile-avatar").textContent=(account?.name??"V").slice(0,1).toUpperCase();
 }
@@ -527,6 +528,11 @@ function updateDataOptions(){
  const hasRunning=$("data-select").options.length>0;
  $("data-select").disabled=!key||!hasRunning;
  $("data-empty").classList.toggle("hidden",!key||hasRunning);
+ syncDataButtons(hasRunning);
+}
+function syncDataButtons(hasRunning=$("data-select").options.length>0){
+ const canSubmit=!!key&&role!=="viewer"&&hasRunning;
+ for(const id of dataForms)$(id).querySelector("button").disabled=!canSubmit||pendingDataForms.has(id);
 }
 function renderRegistry(){
  const query=$("search").value.toLowerCase(),status=$("status-filter").value;
@@ -628,7 +634,17 @@ function renderAccountSecurity(){
  $("google-link-form").classList.toggle("hidden",!googleEnabled||account.google_linked||!account.password_enabled);
 }
 function openCreate(){if(!key){openConnect();return}if(role==="viewer"){notice("Editor access required.",true);return}$("create-error").textContent="";$("create-dialog").showModal();}
-async function busy(form,fn,errorEl=null){const b=form.querySelector('button:not([type="button"])');if(b.disabled)return;b.disabled=true;try{await fn()}catch(err){if(errorEl)errorEl.textContent=err.message;else notice(err.message,true)}finally{b.disabled=false;if(!key&&["assign-form","event-form","import-form"].includes(form.id))b.disabled=true;}}
+async function busy(form,fn,errorEl=null){
+ const b=form.querySelector('button:not([type="button"])');if(b.disabled)return;
+ const isDataForm=dataForms.includes(form.id);
+ if(isDataForm)pendingDataForms.add(form.id);
+ b.disabled=true;
+ try{await fn()}catch(err){if(errorEl)errorEl.textContent=err.message;else notice(err.message,true)}
+ finally{
+  if(isDataForm){pendingDataForms.delete(form.id);syncDataButtons()}
+  else b.disabled=false;
+ }
+}
 function download(name,text,type="text/csv"){const a=document.createElement("a"),url=URL.createObjectURL(new Blob([text],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function cell(v){let s=String(v??"");if(/^[\s]*[=+@-]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replaceAll('"','""')+'"'}
 function exportReport(){if(!report)return;const r=report, a=r.decision.analysis, x=experiments.find(x=>x.experiment_id===selected);if(!x)return;const headers=["experiment_id","source","variant","role","assigned_users","conversions","conversion_rate","events","p_value","absolute_lift","relative_lift","confidence_low","confidence_high","verdict","sample_ratio_status"];const rows=[[x.control,"control"],[x.treatment,"treatment"]].map(([variant,role])=>{const m=r.metrics[variant];return [r.experiment_id,r.synthetic?"synthetic":"workspace",variant,role,m.assigned_users,m.conversions,m.conversion_rate,m.event_count,a.p_value,a.absolute_lift,a.relative_lift,a.confidence_interval?.[0],a.confidence_interval?.[1],r.decision.verdict,r.quality?.status]});
