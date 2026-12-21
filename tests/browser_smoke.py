@@ -100,13 +100,14 @@ def registry_workspace_updates(page, url):
     # Use the signed-in smoke account and the same disposable SQLite server.
     api = url + "/api/v2"
     headers = {"X-Variant-Request": "1"}
-    workspace = page.request.post(api + "/workspaces", headers=headers, data={"name": "Registry checks"})
-    expect(workspace).to_be_ok()
-    other_workspace = workspace.json()["id"]
+    expect(page.request.post(api + "/workspaces", headers=headers,
+                             data={"name": "Registry checks"})).to_be_ok()
     page.reload()
     switch = page.get_by_role("combobox", name="Switch workspace")
     expect(switch.locator("option")).to_have_count(2)
     headers["X-Workspace-ID"] = switch.input_value()
+    # Workspaces created in the same second can appear in either order.
+    other_workspace = switch.locator("option").nth(1).get_attribute("value")
     expect(page.get_by_text("No experiments yet", exact=True)).to_be_visible()
     page.get_by_role("button", name="Experiments", exact=True).click()
     expect_registry_count(page, 0)
