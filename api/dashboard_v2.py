@@ -463,6 +463,7 @@ const nice=s=>String(s??"").replaceAll("_"," ").replace(/^./,c=>c.toUpperCase())
 const demo={experiment_id:"DEMO",name:"Homepage CTA",description:"Synthetic example",control:"original",treatment:"new_cta",primary_metric:"conversion",status:"running",treatment_allocation:.5};
 let account=null,workspaces=[],role="",authMode="login",key="",experiments=[demo],selected="DEMO",report=null,view="overview",version=0;
 let accountEmailEnabled=false, reopenVerificationAfterLogin=false, googleEnabled=false;
+let registryMessage="";
 const googleMessages={
  "linked":"Google account linked. You can now sign in with Google.",
  "signed-in":"Signed in with Google.",
@@ -530,11 +531,17 @@ function updateDataOptions(){
  $("data-empty").classList.toggle("hidden",!key||hasRunning);
 }
 function renderRegistry(){
+ const count=$("registry-count");
+ if(registryMessage){
+  if(count.textContent!==registryMessage)count.textContent=registryMessage;
+  $("experiment-table").replaceChildren();
+  return;
+ }
  const query=$("search").value.toLowerCase(),status=$("status-filter").value;
  const rows=experiments.filter(x=>
   (!status||x.status===status)&&(x.name+" "+x.experiment_id).toLowerCase().includes(query)
  );
- const count=$("registry-count"),summary=rows.length+" matching experiment"+(rows.length===1?"":"s");
+ const summary=rows.length+" matching experiment"+(rows.length===1?"":"s");
  if(count.textContent!==summary)count.textContent=summary;
  $("experiment-table").innerHTML=rows.length?rows.map(x=>{
   const buttons=key&&role!=="viewer"?({draft:["running"],running:["paused","completed"],paused:["running","completed"],completed:[]}[x.status]??[]).map(s=>'<button class="btn secondary" data-transition="'+e(s)+'" data-id="'+e(x.experiment_id)+'">'+({running:x.status==="paused"?"Resume":"Launch",paused:"Pause",completed:"Complete"}[s])+'</button>').join(""):"";
@@ -544,8 +551,12 @@ function renderRegistry(){
 async function reload(){
  const token=++version;try{
   const rows=key?await api("/experiments"):[demo];if(token!==version)return;
-  experiments=rows;syncSelects();if(view==="overview")await loadReport();else if(view==="admin")await loadAdmin();else if(view==="integrations")await loadKeys();else if(view==="settings")await loadSettings();else notice("Workspace refreshed.");
- }catch(err){if(token===version)notice(err.message,true)}
+  registryMessage="";experiments=rows;syncSelects();if(view==="overview")await loadReport();else if(view==="admin")await loadAdmin();else if(view==="integrations")await loadKeys();else if(view==="settings")await loadSettings();else notice("Workspace refreshed.");
+ }catch(err){
+  if(token!==version)return;
+  if(registryMessage){registryMessage="Experiment list unavailable.";renderRegistry();}
+  notice(err.message,true);
+ }
 }
 function stat(label,value,sub,icon,tone=""){return '<div class="kpi"><div class="kpi-title">'+e(label)+'<span class="mini-icon" aria-hidden="true">'+e(icon)+'</span></div><div class="kpi-value '+e(tone)+'">'+e(value)+'</div><div class="kpi-sub">'+e(sub)+'</div></div>'}
 function line(a,b){return '<div class="metricline"><span>'+e(a)+'</span><strong>'+e(b)+'</strong></div>'}
@@ -588,10 +599,10 @@ async function applyIdentity(wanted){
  const r=await api("/api/v2/me",{credential:""});account=r.user;workspaces=r.workspaces;accountEmailEnabled=r.account_email_enabled;
  $("workspace-switch").replaceChildren(...workspaces.map(w=>new Option(w.name,w.id)));
  key=(workspaces.find(w=>w.id===wanted)||workspaces[0])?.id??"";role=workspaces.find(w=>w.id===key)?.role??"";
- $("workspace-switch").value=key;experiments=[];selected="";report=null;version++;clearPrivate();mode();syncSelects();
+ $("workspace-switch").value=key;registryMessage="Loading experiments…";experiments=[];selected="";report=null;version++;clearPrivate();mode();syncSelects();
  await reload();
 }
-function resetGuest(){account=null;accountEmailEnabled=false;workspaces=[];role="";key="";experiments=[demo];selected="DEMO";report=null;version++;clearPrivate();document.querySelectorAll("form").forEach(f=>f.reset());$("file-preview").textContent="No file selected";mode();syncSelects();navigate("overview")}
+function resetGuest(){registryMessage="";account=null;accountEmailEnabled=false;workspaces=[];role="";key="";experiments=[demo];selected="DEMO";report=null;version++;clearPrivate();document.querySelectorAll("form").forEach(f=>f.reset());$("file-preview").textContent="No file selected";mode();syncSelects();navigate("overview")}
 function authTab(modeName){authMode=modeName;const signup=modeName==="signup";$("auth-login").classList.toggle("active",!signup);$("auth-signup").classList.toggle("active",signup);$("auth-name-wrap").classList.toggle("hidden",!signup);$("auth-name").required=signup;$("forgot-password").classList.toggle("hidden",signup);$("auth-title").textContent=signup?"Create your workspace":"Welcome back";$("auth-subtitle").textContent=signup?"Start running experiments with your own workspace.":"Sign in to your private experimentation workspace.";$("auth-submit").textContent=signup?"Create account":"Sign in";$("auth-password").minLength=signup?12:1;$("auth-password").autocomplete=signup?"new-password":"current-password";$("auth-note").textContent=signup?"Use a unique password of at least 12 characters.":"Your workspace is isolated from other users. Use a unique password.";$("connect-error").textContent=""}
 async function openConnect(){if(key){try{await api("/api/v2/auth/logout",{method:"POST",credential:""});resetGuest();notice("Signed out.")}catch(err){notice(err.message,true)}return}authTab("login");$("connect-dialog").showModal();$("auth-email").focus()}
 function showAccountLink(){
