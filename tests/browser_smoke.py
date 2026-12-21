@@ -61,6 +61,98 @@ def overview(page, url):
     check_layout(page)
 
 
+def expect_registry_count(page, total):
+    count = page.locator("#experiments").get_by_role("status")
+    expect(count).to_have_attribute("aria-live", "polite")
+    expect(count).to_be_visible()
+    noun = "experiment" if total == 1 else "experiments"
+    expect(count).to_have_text(f"{total} matching {noun}")
+    expect(page.locator("#experiment-table [data-report]")).to_have_count(total)
+    if total == 0:
+        expect(page.get_by_text("No matching experiments.", exact=True)).to_be_visible()
+
+
+def registry_keyboard(page):
+    page.get_by_role("button", name="Experiments", exact=True).click()
+    expect_registry_count(page, 1)
+    search = page.get_by_role("searchbox", name="Search experiments")
+    search.focus()
+    search.press_sequentially("no-match")
+    expect_registry_count(page, 0)
+    expect(search).to_be_focused()
+    search.press("ControlOrMeta+a")
+    search.press("Backspace")
+    expect_registry_count(page, 1)
+    search.press("Tab")
+    status = page.get_by_role("combobox", name="Filter experiments by status")
+    expect(status).to_be_focused()
+    status.press("d")  # Draft
+    expect_registry_count(page, 0)
+    expect(status).to_be_focused()
+    status.press("Home")  # All statuses
+    expect_registry_count(page, 1)
+    bounds = page.locator("#registry-count").bounding_box()
+    assert 0 <= bounds["x"] and bounds["x"] + bounds["width"] <= page.viewport_size["width"] + 1
+    check_layout(page)
+
+
+def registry_workspace_updates(page, url):
+    # Use the signed-in smoke account and the same disposable SQLite server.
+    api = url + "/api/v2"
+    headers = {"X-Variant-Request": "1"}
+    expect(page.request.post(api + "/workspaces", headers=headers,
+                             data={"name": "Registry checks"})).to_be_ok()
+    page.reload()
+    switch = page.get_by_role("combobox", name="Switch workspace")
+    expect(switch.locator("option")).to_have_count(2)
+    headers["X-Workspace-ID"] = switch.input_value()
+    # Workspaces created in the same second can appear in either order.
+    other_workspace = switch.locator("option").nth(1).get_attribute("value")
+    expect(page.get_by_text("No experiments yet", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Experiments", exact=True).click()
+    expect_registry_count(page, 0)
+    for slug, name in (("a", "Checkout"), ("checkout-b", "Payment"), ("c", "Signup")):
+        expect(page.request.post(api + "/experiments", headers=headers, data={
+            "experiment_id": slug, "name": name, "control": "A", "treatment": "B",
+        })).to_be_ok()
+    expect(page.request.post(api + "/experiments/a/status/running", headers=headers)).to_be_ok()
+    refresh = page.get_by_role("button", name="Refresh")
+    refresh.press("Enter")
+    expect_registry_count(page, 3)
+    expect(refresh).to_be_focused()
+    page.get_by_role("searchbox").fill("checkout")
+    expect_registry_count(page, 2)
+    page.get_by_label("Filter experiments by status").select_option("running")
+    expect_registry_count(page, 1)
+    other_headers = {**headers, "X-Workspace-ID": other_workspace}
+    expect(page.request.post(api + "/experiments", headers=other_headers, data={
+        "experiment_id": "checkout-other", "name": "Checkout in second workspace",
+        "control": "A", "treatment": "B",
+    })).to_be_ok()
+    expect(page.request.post(api + "/experiments/checkout-other/status/running",
+                             headers=other_headers)).to_be_ok()
+
+    # Hold the destination list so the live region is checked before it arrives.
+    pending_lists = []
+    endpoint = "**/api/v2/experiments"
+    page.route(endpoint, pending_lists.append)
+    with page.expect_request(endpoint):
+        switch.press("ArrowDown")
+    expect(page.locator("#registry-count")).to_have_text("Loading experiments…")
+    expect(page.locator("#experiment-table [data-report]")).to_have_count(0)
+    expect(page.get_by_text("No matching experiments.", exact=True)).not_to_be_visible()
+    assert len(pending_lists) == 1
+    assert pending_lists[0].request.headers["x-workspace-id"] == other_workspace
+    pending_lists[0].fulfill(response=pending_lists[0].fetch())
+    page.unroute(endpoint)
+
+    expect(page.locator("#status")).to_have_text("Workspace switched.")
+    expect(switch).to_be_focused()
+    page.get_by_role("button", name="Experiments", exact=True).click()
+    expect_registry_count(page, 1)
+    expect(page.locator("#experiment-table").get_by_text("Checkout in second workspace", exact=True)).to_be_visible()
+
+
 def account_recovery(page, url):
     page.locator("#connect").click()
     page.get_by_role("button", name="Forgot password?").click()
@@ -298,11 +390,7 @@ def main():
                 overview(desktop, url)
                 desktop.locator("#alpha").select_option(".01")
                 expect(desktop.get_by_text("Threshold α = 0.01", exact=True)).to_be_visible()
-                desktop.get_by_role("button", name="Experiments", exact=True).click()
-                expect(desktop.get_by_role("heading", name="Experiment registry")).to_be_visible()
-                desktop.locator("#search").fill("no-such-experiment")
-                expect(desktop.get_by_text("No matching experiments.")).to_be_visible()
-                desktop.locator("#search").fill("")
+                registry_keyboard(desktop)
                 desktop.get_by_role("button", name="Report", exact=True).click()
                 expect(desktop.get_by_role("heading",name="Conversion rate by variant")).to_be_visible()
                 desktop.get_by_role("button", name="Sample size planner", exact=True).click()
@@ -316,6 +404,7 @@ def main():
                 print("Google sign-in: browser redirect, callback feedback and linking form PASS")
                 invitation_controls(desktop, url)
                 print("Workspace invitations: verified-owner email or manual invitation PASS")
+                registry_workspace_updates(desktop, url)
                 for width in (390, 320):
                     mobile = browser.new_page(viewport={"width":width,"height":844}, is_mobile=True, has_touch=True, reduced_motion="reduce")
                     mobile.on("pageerror", lambda error: errors.append(str(error)))
@@ -325,6 +414,8 @@ def main():
                     mobile.locator("#mobile-menu").click()
                     expect(mobile.locator("#mobile-menu")).to_have_attribute("aria-expanded", "true")
                     expect(mobile.locator("#sidebar")).to_be_visible()
+                    registry_keyboard(mobile)
+                    mobile.locator("#mobile-menu").click()
                     mobile.get_by_role("button", name="Sample size planner", exact=True).click()
                     expect(mobile.locator("#sidebar")).not_to_be_visible()
                     expect(mobile.locator("#mobile-menu")).to_have_attribute("aria-expanded", "false")
