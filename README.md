@@ -650,6 +650,36 @@ suppresses winner recommendations until investigated. A pass does not prove
 randomization is valid. Sample size estimates are approximate, and do not
 account for clustering, attrition, sequential testing, or multiple comparisons.
 
+### Troubleshoot CSV imports
+
+CSV uploads require the three header columns `user_id`, `event_id`, and
+`event_type`. The fourth column, `value`, is optional and defaults to `1` when
+omitted or left blank. See [docs/quickstart.csv](docs/quickstart.csv) for a
+working sample file.
+
+Common validation errors and how to fix them:
+
+- **Missing or unexpected header** (`CSV columns must be user_id,event_id,event_type and optional value`):
+  Include `user_id`, `event_id`, and `event_type` exactly once, and remove any
+  extra columns other than the optional `value` column.
+- **Only one event field populated** (`Row N: event_id and event_type must both be populated or both empty`):
+  Leave both `event_id` and `event_type` blank for an assignment-only row, or
+  populate both fields to record an event.
+- **Invalid `value`** (`Row N: invalid value` or `Row N: value must be finite and nonnegative`):
+  Leave `value` blank to default to `1`, or provide a finite numeric value
+  greater than or equal to `0` (no currency symbols, text, `NaN`, `Infinity`,
+  or negative numbers).
+
+Example showing one synthetic assignment-only row (both event fields blank) and
+one synthetic event row (both event fields populated with a nonnegative numeric
+`value`):
+
+```csv
+user_id,event_id,event_type,value
+sample-user-1,,,
+sample-user-2,sample-evt-1,conversion,1.5
+```
+
 ### Tests
 
 GitHub Actions runs Python 3.10 and 3.12 tests, JavaScript SDK tests,
