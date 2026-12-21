@@ -38,3 +38,9 @@ class EventStore:
             raise ValueError("event_id already exists with different data")
         if self.assignments.get(event.experiment_id, event.user_id) is None:
             raise ValueError("user must be assigned before an event can be recorded")
+        self._events[event.event_id] = event
+        return event
+
+    def list(self, experiment_id: Optional[str] = None):
+        values = list(self._events.values())
+        return [e for e in values if e.experiment_id == experiment_id] if experiment_id else values
