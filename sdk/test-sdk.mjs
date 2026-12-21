@@ -32,4 +32,28 @@ const unavailable=new VariantClient({
 await assert.rejects(()=>unavailable.assign("checkout","visitor"),{
   message:"Variant request failed (503)", status:503
 });
+const originalTimeout=AbortSignal.timeout;
+const timeouts=[];
+try {
+  AbortSignal.timeout=(ms)=>{
+    const signal=new AbortController().signal;
+    timeouts.push({ms,signal});
+    return signal;
+  };
+  const options={baseUrl:"https://example.test",apiKey:"vsk_test-only",fetch:fake};
+  const custom=new VariantClient({...options,timeoutMs:750});
+  const start=calls.length;
+  for (const sdk of [client,custom]) {
+    await sdk.assign("checkout","visitor");
+    await sdk.track({experimentId:"checkout",userId:"visitor",eventId:"order2"});
+  }
+  assert.deepEqual(timeouts.map(({ms})=>ms),[10000,10000,750,750]);
+  assert.equal(calls.length,start+4);
+  timeouts.forEach(({signal},i)=>assert.equal(calls[start+i].opts.signal,signal));
+  for (const timeoutMs of [0,-1,0.5,"100",null,true,NaN,Infinity,2147483648]) {
+    assert.throws(()=>new VariantClient({...options,timeoutMs}),/timeoutMs/);
+  }
+} finally {
+  AbortSignal.timeout=originalTimeout;
+}
 console.log("SDK contract PASS");

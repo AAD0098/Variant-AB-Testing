@@ -8,7 +8,8 @@ export class VariantClient {
   #base;
   #key;
   #fetch;
-  constructor({baseUrl, apiKey, fetch: fetchImpl=globalThis.fetch}) {
+  #timeoutMs;
+  constructor({baseUrl, apiKey, fetch: fetchImpl=globalThis.fetch, timeoutMs=10000}) {
     const url = new URL(baseUrl);
     if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost","127.0.0.1","[::1]"].includes(url.hostname)))
       throw new Error("Variant requires HTTPS outside local development");
@@ -17,6 +18,9 @@ export class VariantClient {
     if (typeof apiKey !== "string" || !apiKey.startsWith("vsk_"))
       throw new Error("A workspace ingestion key is required");
     if (typeof fetchImpl !== "function") throw new Error("A fetch implementation is required");
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647)
+      throw new Error("timeoutMs must be an integer from 1 to 2147483647");
+    this.#timeoutMs=timeoutMs;
     this.#base=url.origin;
     this.#key=apiKey;
     this.#fetch=fetchImpl;
@@ -25,7 +29,7 @@ export class VariantClient {
     const response=await this.#fetch(this.#base+"/api/v2/sdk/"+path,{
       method:"POST", headers:{"Content-Type":"application/json","Authorization":"Bearer "+this.#key},
       body:JSON.stringify(payload), credentials:"omit", redirect:"error",
-      signal:AbortSignal.timeout(10000)
+      signal:AbortSignal.timeout(this.#timeoutMs)
     });
     let data;
     try { data=await response.json(); } catch { throw new Error("Variant returned an invalid response"); }
