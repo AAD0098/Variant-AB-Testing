@@ -28,7 +28,7 @@ python -m pytest -q
 node sdk/test-sdk.mjs
 ```
 
-The Python suite runs with local test data by default, and the SDK contract tests use a mock transport. For a targeted Python run, pass the test file to pytest, such as `python -m pytest -q tests/test_phase3.py`.
+The Python suite runs with local test data by default, and the SDK contract tests use a mock transport. For a targeted Python run, pass the test file to pytest, such as `python -m pytest -q tests/integration/test_phase3.py`.
 
 [GitHub Actions](.github/workflows/tests.yml) runs both suites and a Docker Compose smoke test. The smoke test creates a PostgreSQL-backed experiment and verifies that its report survives container recreation.
 

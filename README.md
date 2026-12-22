@@ -133,11 +133,17 @@ With the server running, follow these steps on either platform.
 ## Repository structure
 
 ```text
-api/          FastAPI application, API endpoints and bundled UI
+api/          FastAPI application
+  routes/     HTTP endpoints by feature
+  schemas/    Validated request models
+  services/   Email, OAuth and shared helpers
+  dependencies/  Storage, session and access dependencies
+  ui/         Bundled HTML, CSS and JavaScript
+  assets/     Logos and SDK download
 database/     SQLite and PostgreSQL persistence
 engine/       Experiment lifecycle, assignment, metrics and statistics
 sdk/          Server-side JavaScript client and contract tests
-tests/        Unit, integration and browser tests
+tests/        unit/, integration/ and browser/ suites
 docs/         Developer guides, screenshots and sample CSV
 .github/      CI workflows and contribution templates
 app.py        Vercel entry point

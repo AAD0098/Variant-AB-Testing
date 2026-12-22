@@ -60,12 +60,12 @@ jobs:
             "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
           docker compose up --build --wait --wait-timeout 120
       - name: Create an experiment and import data
-        run: python3 tests/compose_smoke.py seed
+        run: python3 tests/integration/compose_smoke.py seed
       - name: Recreate containers and verify the report persists
         run: |
           docker compose down
           docker compose up --wait --wait-timeout 120
-          python3 tests/compose_smoke.py verify
+          python3 tests/integration/compose_smoke.py verify
       - name: Show logs on failure
         if: failure()
         run: docker compose logs --no-color
@@ -89,9 +89,9 @@ jobs:
           python -m pip install -r requirements-dev.txt playwright
           python -m playwright install --with-deps chromium
       - name: Test responsive dashboard and controls
-        run: python tests/browser_smoke.py
+        run: python tests/browser/browser_smoke.py
       - name: Render transactional emails on desktop and mobile
-        run: python tests/email_browser_smoke.py
+        run: python tests/browser/email_browser_smoke.py
         env:
           VARIANT_EMAIL_SCREENSHOTS: email-previews
       - name: Upload synthetic email previews

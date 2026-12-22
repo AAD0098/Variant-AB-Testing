@@ -5,11 +5,11 @@ import sys
 
 from playwright.sync_api import expect, sync_playwright
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from api.brand_asset import LOGO_PNG
-from api.email_templates import account_link_email, invitation_email, password_changed_email, welcome_email
+from api.assets.variant_logo import LOGO_PNG
+from api.services.email_templates import account_link_email, invitation_email, password_changed_email, welcome_email
 
 ORIGIN = "https://variant.example.test"
 TOKEN = "Z" * 43

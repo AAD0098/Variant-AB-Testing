@@ -6,9 +6,9 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi.testclient import TestClient
 import pytest
 
-from api.account_email import get_mailer
+from api.services.account_email import get_mailer
 from api.main import app
-from api.v2 import _store
+from api.dependencies.workspaces import _store
 from database import workspaces
 
 AUTH = "/api/v2/auth"
@@ -50,7 +50,7 @@ def recovery(tmp_path, monkeypatch):
         def send_message(self, message):
             outbox.append(message)
 
-    monkeypatch.setattr("api.account_email.SMTP_SSL", TestRelay)
+    monkeypatch.setattr("api.services.account_email.SMTP_SSL", TestRelay)
     return _store(None, db_path), outbox
 
 
@@ -235,7 +235,7 @@ def test_resend_transport_uses_https_and_fixed_endpoint(recovery, monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("api.account_email.HTTPSConnection", TestHTTPS)
+    monkeypatch.setattr("api.services.account_email.HTTPSConnection", TestHTTPS)
     mailer = get_mailer()
     assert mailer is not None
     mailer.send_link(EMAIL, "reset", "synthetic-token")
@@ -302,7 +302,7 @@ def test_resend_full_account_flow_with_no_real_delivery(recovery, monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr("api.account_email.HTTPSConnection", TestHTTPS)
+    monkeypatch.setattr("api.services.account_email.HTTPSConnection", TestHTTPS)
     def token_from_message(purpose):
         text = sent[-1]["text"]
         url = urlsplit(next(line for line in text.splitlines() if line.startswith("https://")))
