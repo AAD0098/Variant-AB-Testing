@@ -4,7 +4,7 @@ HTML = r'''<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Experiment management and statistical analysis for A/B tests.">
-<meta name="theme-color" content="#090b14"><title>Variant 2.0 · Experimentation Platform</title>
+<meta name="theme-color" content="#090b14"><title>Variant 2.1 · Experimentation Platform</title>
 <link rel="icon" type="image/png" sizes="480x480" href="/variant-logo.png">
 <link rel="stylesheet" href="/dashboard.css"><script src="/dashboard.js" defer></script></head>
 <body><a class="skip-link" href="#main-content">Skip to content</a><div class="shell">
@@ -85,7 +85,7 @@ HTML = r'''<!doctype html>
 <div class="footer-identity"><a href="/" class="footer-brand"><img src="/variant-logo.png" alt="" width="30" height="30"><span>variant<span class="branddot">.</span></span></a><p>Open-source A/B experimentation.</p></div>
 <div class="footer-links"><strong>Developers</strong><a href="/docs" target="_blank" rel="noopener">API documentation ↗</a><a href="/variant-sdk.mjs" download>Download SDK ↓</a></div>
 <div class="footer-links"><strong>Project</strong><a href="https://github.com/Arghyadevs/Variant-AB-Testing" target="_blank" rel="noopener">GitHub repository ↗</a><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/SECURITY.md" target="_blank" rel="noopener">Security policy ↗</a></div>
-<div class="footer-status"><strong>Storage status</strong><span class="footer-health"><span id="footer-health-dot" class="health-dot" aria-hidden="true"></span><span id="footer-health-title">Checking storage</span></span><small>Variant 2.0</small></div>
+<div class="footer-status"><strong>Storage status</strong><span class="footer-health"><span id="footer-health-dot" class="health-dot" aria-hidden="true"></span><span id="footer-health-title">Checking storage</span></span><small>Variant 2.1</small></div>
 </div>
 <div class="footer-bottom"><span>© 2026 <a href="https://github.com/Arghyadevs" target="_blank" rel="noopener">Arghyadip Pakhira</a></span><a href="https://github.com/Arghyadevs/Variant-AB-Testing/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a><span>Fixed-horizon analysis</span></div>
 </footer>

@@ -1,7 +1,7 @@
 """Bundled SDK source for serverless download."""
 SDK = r'''
 /**
- * Variant 2.0, server-side JavaScript SDK. Node.js 18+ or compatible runtime.
+ * Variant 2.1, server-side JavaScript SDK. Node.js 18+ or compatible runtime.
  * Never embed a vsk_ key in a browser bundle, mobile app or public repository.
  */
 export class VariantClient {
