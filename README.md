@@ -2,7 +2,7 @@
 
 <img src="docs/variant-logo.png" alt="Variant logo" width="100">
 
-# Variant 2.0
+# Variant 2.1
 
 **Run experiments. Measure outcomes. Make decisions with confidence.**
 
@@ -24,7 +24,7 @@ results in one workspace.
 
 ## Product showcase
 
-[![Variant 2.0 experiment dashboard with conversion rates, participant counts, lift, significance and workspace navigation](docs/screenshots/dashboard.jpg)](https://variant-ab-testing.vercel.app/)
+[![Variant experiment dashboard with conversion rates, participant counts, lift, significance and workspace navigation](docs/screenshots/dashboard.jpg)](https://variant-ab-testing.vercel.app/)
 
 *The redesigned dashboard, captured from the live read-only demo. [View the full-page dashboard with footer](docs/screenshots/overview.jpg).*
 

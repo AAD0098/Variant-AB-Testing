@@ -11,7 +11,7 @@ from api.services.errors import run
 from api.routes import web, legacy
 from api.v2 import router as variant_router
 
-app = FastAPI(title="Variant Experimentation Platform", version="2.0.0",
+app = FastAPI(title="Variant Experimentation Platform", version="2.1.0",
               description="Experiment management, sticky assignment, event collection, and statistical analysis.")
 
 

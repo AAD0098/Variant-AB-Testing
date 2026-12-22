@@ -78,3 +78,15 @@ def test_bundled_web_routes_preserve_security_and_content_types():
         assert home.headers["referrer-policy"] == "no-referrer"
         sdk = client.get("/variant-sdk.mjs")
         assert sdk.headers["content-disposition"] == "attachment; filename=variant-sdk.mjs"
+
+def test_release_version_is_consistent(monkeypatch, tmp_path):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("AB_REQUIRE_POSTGRES", raising=False)
+    monkeypatch.setenv("AB_TEST_SQLITE_PATH", str(tmp_path / "version.sqlite3"))
+    assert app.openapi()["info"]["version"] == "2.1.0"
+    with TestClient(app) as client:
+        assert client.get("/api/v2/health").json()["version"] == "2.1"
+        assert "Variant 2.1" in client.get("/").text
+        assert "Variant 2.1, server-side JavaScript SDK" in client.get("/variant-sdk.mjs").text
