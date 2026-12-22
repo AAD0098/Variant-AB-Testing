@@ -33,6 +33,30 @@ def check_layout(page):
     assert not overflow, "Document has horizontal overflow"
 
 
+def planner_keyboard(page):
+    summary = page.locator("#planner-summary")
+    expect(summary).to_have_attribute("aria-live", "polite")
+    expect(summary).to_have_attribute("aria-atomic", "true")
+    allocation = page.locator("#allocation")
+    allocation.focus()
+
+    def calculate(total, control, treatment):
+        allocation.press("Enter")
+        expect(summary).to_have_text(
+            f"Estimated participants: {total} total, {control} control, {treatment} treatment."
+        )
+        expect(allocation).to_be_focused()
+        expect(page.locator(".planner-total strong")).to_have_text(total)
+        counts = page.locator("#planner-result .metricline strong")
+        expect(counts.nth(0)).to_have_text(control)
+        expect(counts.nth(1)).to_have_text(treatment)
+
+    calculate("7,682", "3,841", "3,841")
+    allocation.press("ArrowDown")
+    expect(allocation).to_have_value("49")
+    calculate("7,681", "3,917", "3,764")
+
+
 def check_google_branding(page):
     button = page.get_by_role("button", name="Sign in with Google", exact=True)
     expect(button).to_be_visible()
@@ -394,8 +418,7 @@ def main():
                 desktop.get_by_role("button", name="Report", exact=True).click()
                 expect(desktop.get_by_role("heading",name="Conversion rate by variant")).to_be_visible()
                 desktop.get_by_role("button", name="Sample size planner", exact=True).click()
-                desktop.get_by_role("button", name="Calculate sample size").click()
-                expect(desktop.locator(".planner-total strong")).to_have_text("7,682")
+                planner_keyboard(desktop)
                 check_layout(desktop)
                 print("1440px desktop: overview, registry, confidence, planner and footer PASS")
                 account_recovery(desktop, url)
