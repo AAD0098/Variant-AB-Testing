@@ -10,9 +10,9 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response
-from api.dashboard_v2 import HTML, CSS, JS
-from api.brand_asset import LOGO_PNG
-from api.google_brand_asset import GOOGLE_G_PNG
+from api.ui import HTML, CSS, JS
+from api.assets.variant_logo import LOGO_PNG
+from api.assets.google_logo import GOOGLE_G_PNG
 from api.import_csv import parse_csv
 from engine.planning import sample_size
 from fastapi.security import APIKeyHeader
@@ -254,7 +254,7 @@ async def private_response_headers(request, call_next):
 
 @app.get("/variant-sdk.mjs", include_in_schema=False)
 def sdk_download():
-    from api.sdk_asset import SDK
+    from api.assets.sdk import SDK
     return Response(SDK.lstrip("\n"),media_type="application/javascript",
                     headers={"Content-Disposition":"attachment; filename=variant-sdk.mjs",
                              "X-Content-Type-Options":"nosniff","Cache-Control":"public, max-age=300"})

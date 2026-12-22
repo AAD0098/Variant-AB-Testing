@@ -17,7 +17,7 @@ python -m pip install -r requirements-dev.txt
 python -m uvicorn api.main:app --reload
 ```
 
-Open the [dashboard](http://127.0.0.1:8000/) or the [API explorer](http://127.0.0.1:8000/docs). The workspace dashboard uses a local SQLite database by default. Follow the [README quickstart](README.md#quickstart) to create a local account, launch an experiment, and import sample data. To develop against PostgreSQL, follow the [Docker Compose guide](README.md#self-host-with-docker-compose).
+Open the [dashboard](http://127.0.0.1:8000/) or the [API explorer](http://127.0.0.1:8000/docs). The workspace dashboard uses a local SQLite database by default. Follow the [README quickstart](README.md#quickstart) to create a local account, launch an experiment, and import sample data. To develop against PostgreSQL, follow the [Docker Compose guide](docs/deployment.md#self-host-with-docker-compose).
 
 ## Run the tests
 
