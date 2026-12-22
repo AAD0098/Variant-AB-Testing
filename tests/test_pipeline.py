@@ -45,6 +45,10 @@ def test_events_are_validated_and_deduplicated():
     event = Event("ev1", "EX1", "u1", "conversion")
     app.events.record(event)
     app.events.record(event)
+    # A retry constructs a new Event with a fresh timestamp; it is still
+    # the same event, so it returns the stored one instead of raising.
+    retry = app.events.record(Event("ev1", "EX1", "u1", "conversion"))
+    assert retry.timestamp == event.timestamp
     assert len(app.events.list()) == 1
     with pytest.raises(ValueError):
         app.events.record(Event("ev1", "EX1", "u1", "click"))
