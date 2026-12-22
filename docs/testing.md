@@ -12,8 +12,8 @@ controls, footer and responsive layout without using a production database.
 
 ```bash
 python -m pytest -q
-python -m unittest discover -s tests -p 'test_storage.py' -v
-python -m unittest discover -s tests -p 'test_v2.py' -v
+python -m unittest discover -s tests/integration -p 'test_storage.py' -v
+python -m unittest discover -s tests/integration -p 'test_v2.py' -v
 node sdk/test-sdk.mjs
 ```
 
@@ -22,8 +22,8 @@ Run the responsive browser suite locally:
 ```bash
 python -m pip install -r requirements-dev.txt playwright
 python -m playwright install chromium
-python tests/browser_smoke.py
-python tests/email_browser_smoke.py
+python tests/browser/browser_smoke.py
+python tests/browser/email_browser_smoke.py
 ```
 
 The storage test runs against an isolated SQLite file by default. Set

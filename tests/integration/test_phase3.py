@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 from api.main import app
-from api.import_csv import parse_csv
+from api.services.import_csv import parse_csv
 from engine.planning import ratio_check, sample_size, enrich_report
 
 

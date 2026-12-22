@@ -80,7 +80,7 @@ def provider(tmp_path, monkeypatch, signing_keys):
             assert kwargs["timeout"] > 0 and not kwargs["allow_redirects"]
             return SimpleNamespace(status_code=200, content=json.dumps({"test-key": key}).encode(), headers={})
 
-    monkeypatch.setattr("api.google_signin.requests.Session", GoogleTransport)
+    monkeypatch.setattr("api.services.google_signin.requests.Session", GoogleTransport)
     return fake
 
 
@@ -272,7 +272,7 @@ def test_start_requires_same_origin_and_can_be_disabled(provider, monkeypatch):
 def test_google_welcome_is_queued_only_for_new_account(provider, monkeypatch):
     sent = []
     fake_mailer = SimpleNamespace(send_welcome=lambda email: sent.append(email))
-    monkeypatch.setattr("api.v2.get_mailer", lambda: fake_mailer)
+    monkeypatch.setattr("api.routes.google.get_mailer", lambda: fake_mailer)
     with client() as browser:
         state, _ = start(browser, provider)
         callback(browser, state, "signed-in")

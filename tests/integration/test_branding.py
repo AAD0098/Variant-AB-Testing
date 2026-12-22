@@ -3,14 +3,14 @@ from pathlib import Path
 import unittest
 
 from fastapi.testclient import TestClient
-from api.google_brand_asset import GOOGLE_G_PNG
+from api.assets.google_logo import GOOGLE_G_PNG
 from api.main import app
 
 
 class BrandingTests(unittest.TestCase):
     def test_logo_and_favicon(self):
         client = TestClient(app)
-        logo = (Path(__file__).resolve().parents[1] / "docs" / "variant-logo.png").read_bytes()
+        logo = (Path(__file__).resolve().parents[2] / "docs" / "variant-logo.png").read_bytes()
         self.assertTrue(logo.startswith(b"\x89PNG\r\n\x1a\n"))
         for path in ("/variant-logo.png", "/favicon.ico"):
             with self.subTest(path=path):

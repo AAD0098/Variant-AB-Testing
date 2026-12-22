@@ -10,7 +10,7 @@ from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def wait_for_server(url, process):

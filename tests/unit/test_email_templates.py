@@ -4,8 +4,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from api.account_email import get_mailer, sender_address
-from api.email_templates import (
+from api.services.account_email import get_mailer, sender_address
+from api.services.email_templates import (
     account_link_email, invitation_email, password_changed_email, welcome_email,
 )
 
@@ -131,7 +131,7 @@ def test_provider_rejection_does_not_leak_recipient_key_or_token(monkeypatch, ca
         def close(self):
             pass
 
-    monkeypatch.setattr("api.account_email.HTTPSConnection", RejectingHTTPS)
+    monkeypatch.setattr("api.services.account_email.HTTPSConnection", RejectingHTTPS)
     mailer = get_mailer()
     assert mailer is not None
     mailer.send_link("private@example.test", "reset", TOKEN)
